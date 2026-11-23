@@ -1,5 +1,6 @@
 #include "UserInterface.hpp"
 
+#include <algorithm>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <imgui_impl_glfw.h>
@@ -58,9 +59,11 @@ void UserInterface::end() const {
 }
 
 void UserInterface::homePanel() {
+    
     ImGuiIO& io = ImGui::GetIO();
+    const ImGuiViewport* mainViewport= ImGui::GetMainViewport();
 
-    ImGuiViewport* viewport= ImGui::GetMainViewport();
+
     //menu bar for file, options, and view tabs
     if(ImGui::BeginMainMenuBar()){
         if(ImGui::BeginMenu("File")){
@@ -83,20 +86,20 @@ void UserInterface::homePanel() {
         ImGui::EndMainMenuBar();
     }
 
-    //canvas parent window, constrains canvas window to a specific region of the program's area
-    ImGuiWindowFlags canvasParentWFlags=ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoBackground | ImGuiDockNodeFlags_NoDocking;
+    ImGui::SetNextWindowPos(ImVec2(mainViewport->WorkPos.x + (ImGui::GetWindowWidth()/2), mainViewport->WorkPos.y + (ImGui::GetWindowHeight()/8)));
+    ImGui::SetNextWindowSize(mainViewport->WorkSize);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2.0f);
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.2f,0.6f, 1.0f, 1.0f));
 
     //canvas window, cannot be moved, set as a specific size 
-    ImGuiWindowFlags canvasWindowFlags= canvasParentWFlags | ImGuiWindowFlags_MenuBar;
+    ImGuiWindowFlags canvasWindowFlags= ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove;
     if(ImGui::Begin("Canvas editor", nullptr, canvasWindowFlags)){
-        //can be used to render elements in 
-        ImVec2 canvasWindDim= ImGui::GetContentRegionAvail();
 
-        //white canvas space in canvas window
-        ImVec2 canvWindowPos = ImGui::GetWindowPos();
-        ImVec2 canvWindowSize = ImGui::GetWindowSize();
-        ImVec2 rectMax = ImVec2(canvWindowPos.x + canvWindowSize.x, canvWindowPos.y + canvWindowSize.y);
-        ImGui::GetWindowDrawList()->AddRectFilled(canvWindowPos, rectMax, IM_COL32(255,255,255,255));
+        ImVec2 canvWindPos= ImGui::GetWindowPos();
+        ImVec2 canvWindSize= ImGui::GetWindowSize();
+
+        ImVec2 canvRectMax = ImVec2(canvWindPos.x + canvWindSize.x, canvWindPos.y + canvWindSize.y);
+        ImGui::GetWindowDrawList()->AddRectFilled(canvWindPos, canvRectMax, IM_COL32(255,255,255,255));
 
         if(ImGui::BeginMenuBar()){
             if(ImGui::BeginMenu("Devices")){
@@ -123,11 +126,11 @@ void UserInterface::homePanel() {
         }
     }
     ImGui::End();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
 
     ImGui::Begin("Program Workspace");
     ImDrawList* draw_list= ImGui::GetWindowDrawList();
-    ImU32 boxColor= IM_COL32(255,255,255,255);
-    ImU32 fillColor= IM_COL32(100,100,100,255);
 
     //draws title rectangle
     ImVec2 boxSize= ImVec2(150.0f, 50.0f);
@@ -139,8 +142,8 @@ void UserInterface::homePanel() {
     ImVec2 pMin= ImGui::GetCursorScreenPos();
     ImVec2 pMax= ImVec2(pMin.x + boxSize.x, pMin.y + boxSize.y);
 
-    draw_list->AddRectFilled(pMin, pMax, fillColor, 4.0f);
-    draw_list->AddRect(pMin, pMax, boxColor, 4.0f, 0, 2.0f);
+    draw_list->AddRectFilled(pMin, pMax, IM_COL32(100,100,100,255), 4.0f);
+    draw_list->AddRect(pMin, pMax, IM_COL32(255,255,255,255), 4.0f, 0, 2.0f);
     ImGui::Dummy(boxSize);
 
     //set text inside box
