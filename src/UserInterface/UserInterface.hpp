@@ -5,7 +5,7 @@
 #include <filesystem>
 #include <string>
 #include <vector>
-#include "../Project/DemoFileOpener.hpp"
+#include "../Project/FileOpener.hpp"
 #include "../Database/DatabaseManager.hpp"
 #include "../Error/Error.hpp"
 namespace fs = std::filesystem;

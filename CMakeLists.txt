@@ -130,7 +130,7 @@ target_include_directories(tinyfiledialogs PUBLIC
 add_library(CAN-Network-Designer-Core STATIC
         # Core components
         src/Application.cpp src/Application.hpp
-        src/Project/DemoFileOpener.cpp  src/Project/DemoFileOpener.hpp
+        src/Project/FileOpener.cpp src/Project/FileOpener.hpp
         src/Error/Error.cpp src/Error/Error.hpp
         # UI related
         src/UserInterface/Window.cpp src/UserInterface/Window.hpp
