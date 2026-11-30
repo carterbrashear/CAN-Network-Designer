@@ -163,7 +163,7 @@ void UserInterface::homePanel() {
     ImGui::BeginDisabled(fileOpened);
     if (ImGui::Button("Open Database File")) {
         selectedDBPath = getDBFilePath();
-        validFile = !selectedPathVaild(selectedDBPath, current_error);
+        validFile = !selectedDBPathVaild(selectedDBPath, current_error);
         if (!validFile) {
             selectedDBPath = nullopt;
             ImGui::OpenPopup(current_error.getCodeID().c_str());
