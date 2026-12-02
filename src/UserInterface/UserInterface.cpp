@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
 #include <jetbrains_mono.h>
@@ -58,10 +59,8 @@ void UserInterface::end() const {
     }
 }
 
-//global flag to manage file loading sections while avoiding freezing from ImGui::
-bool loadButtonPressed= false;
+bool loadButtonPressed = false;
 void UserInterface::homePanel() {
-
     ImGuiIO& io = ImGui::GetIO();
     const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
 
@@ -69,16 +68,11 @@ void UserInterface::homePanel() {
     static std::optional<std::filesystem::path> pending_dbc_path = std::nullopt;
     static int64_t selected_bus_id = -1;
     static bool trigger_bus_modal = false;
+
     //menu bar for file, options, and view tabs
     if (ImGui::BeginMainMenuBar()) {
         if (ImGui::BeginMenu("File")) {
             if (ImGui::MenuItem("Load Project")) {
-                //move file selection logic here
-    
-    //menu bar for file, options, and view tabs
-    if(ImGui::BeginMainMenuBar()){
-        if(ImGui::BeginMenu("File")){
-            if (ImGui::MenuItem("Load Project")){
                 loadButtonPressed = true;
             }
             ImGui::BeginDisabled(!fileOpened);
@@ -143,6 +137,7 @@ void UserInterface::homePanel() {
         }
         ImGui::EndMainMenuBar();
     }
+
     if (trigger_bus_modal) {
         ImGui::OpenPopup("Select Bus for DBC Export");
         trigger_bus_modal = false;
@@ -196,82 +191,65 @@ void UserInterface::homePanel() {
     //canvas window, cannot be moved, set as a specific size 
     ImGuiWindowFlags canvasWindowFlags = ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove;
     if (ImGui::Begin("Canvas editor", nullptr, canvasWindowFlags)) {
-
+        ImDrawList* canvDrawList = ImGui::GetWindowDrawList();
         ImVec2 canvWindPos = ImGui::GetWindowPos();
         ImVec2 canvWindSize = ImGui::GetWindowSize();
-    ImGuiWindowFlags canvasWindowFlags= ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove;
-    if(ImGui::Begin("Canvas editor", nullptr, canvasWindowFlags)){
-        ImDrawList* canvDrawList= ImGui::GetWindowDrawList();
-        ImVec2 canvWindPos= ImGui::GetWindowPos();
-        ImVec2 canvWindSize= ImGui::GetWindowSize();
 
-        ImVec2 canvasOffset;
-
+        ImVec2 canvasOffset(0.0f, 0.0f);
         ImVec2 canvRectMax = ImVec2(canvWindPos.x + canvWindSize.x, canvWindPos.y + canvWindSize.y);
-        ImGui::GetWindowDrawList()->AddRectFilled(canvWindPos, canvRectMax, IM_COL32(255, 255, 255, 255));
 
-        canvDrawList->AddRectFilled(canvWindPos, canvRectMax, IM_COL32(255,255,255,255));
-        
-        canvDrawList->PushClipRect(canvWindPos, ImVec2(canvWindPos.x+ canvWindSize.x, canvWindPos.y+ canvWindSize.y), true);
+        canvDrawList->AddRectFilled(canvWindPos, canvRectMax, IM_COL32(255, 255, 255, 255));
+        canvDrawList->PushClipRect(canvWindPos, canvRectMax, true);
 
-        static int activeDevNodeID= -1;
-        static dragMode drag_mode= dragMode::none;
-        const float resizeHandleSize= 12.0f;
+        static int activeDevNodeID = -1;
+        static dragMode drag_mode = dragMode::none;
+        const float resizeHandleSize = 12.0f;
 
-        constexpr float devNodeSize= 80.0f;
-        constexpr float devPadding= 4.0f;
-        const float textWidth= devNodeSize- 2.0f* devPadding;
+        constexpr float devNodeSize = 80.0f;
+        constexpr float devPadding = 4.0f;
+        const float textWidth = devNodeSize - 2.0f * devPadding;
 
-        if(!cached_devices.empty()){
-            for(int i=0; i< cached_devices.size(); i++){
+        if (!cached_devices.empty()) {
+            for (int i = 0; i < static_cast<int>(cached_devices.size()); i++) {
                 ImGui::PushID(cached_devices[i].id);
 
-                ImVec2 devNodeMin(canvWindPos.x+ canvasOffset.x+ cached_devices[i].pos_x, canvWindPos.y+ canvasOffset.y+ cached_devices[i].pos_y);
-                ImVec2 devNodeMax(devNodeMin.x+ devNodeSize, devNodeMin.y+ devNodeSize);
-
-                ImVec2 handleMin(devNodeMax.x- resizeHandleSize, devNodeMax.y- resizeHandleSize);
-                //ImGui::SetCursorScreenPos(handleMin);
+                ImVec2 devNodeMin(canvWindPos.x + canvasOffset.x + cached_devices[i].pos_x, canvWindPos.y + canvasOffset.y + cached_devices[i].pos_y);
+                ImVec2 devNodeMax(devNodeMin.x + devNodeSize, devNodeMin.y + devNodeSize);
 
                 ImGui::SetCursorScreenPos(devNodeMin);
                 ImGui::InvisibleButton("body", ImVec2(devNodeSize, devNodeSize));
 
-                if(ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left) && drag_mode != dragMode::resize){
-                    activeDevNodeID= cached_devices[i].id;
-                    drag_mode= dragMode::move;
-                    ImVec2 delta= ImGui::GetIO().MouseDelta;
+                if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left) && drag_mode != dragMode::resize) {
+                    activeDevNodeID = cached_devices[i].id;
+                    drag_mode = dragMode::move;
+                    ImVec2 delta = ImGui::GetIO().MouseDelta;
                     cached_devices[i].pos_x += delta.x;
                     cached_devices[i].pos_y += delta.y;
                 }
-                //resets dragging mode when not selecting
-                if(!ImGui::IsMouseDown(ImGuiMouseButton_Left)){
-                    activeDevNodeID= -1;
-                    drag_mode= dragMode::none;
+                if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                    activeDevNodeID = -1;
+                    drag_mode = dragMode::none;
                 }
 
                 bool isSelected = (activeDevNodeID == cached_devices[i].id);
                 ImU32 devBgColor, devBorderColor;
-                if(isSelected){
-                    devBgColor= IM_COL32(65, 70, 85, 255);
-                    devBorderColor= IM_COL32(100, 180, 255, 255);
+                if (isSelected) {
+                    devBgColor = IM_COL32(65, 70, 85, 255);
+                    devBorderColor = IM_COL32(100, 180, 255, 255);
                 }
-                else{
-                    devBgColor= IM_COL32(50, 52, 60, 255);
-                    devBorderColor= IM_COL32(100, 100, 110, 255);
+                else {
+                    devBgColor = IM_COL32(50, 52, 60, 255);
+                    devBorderColor = IM_COL32(100, 100, 110, 255);
                 }
 
-                // Node body & border
                 canvDrawList->AddRectFilled(devNodeMin, devNodeMax, devBgColor, 6.0f);
                 canvDrawList->AddRect(devNodeMin, devNodeMax, devBorderColor, 6.0f, 0, 1.5f);
-
-                //ImVec2 headerMax(devNodeMax.x, devNodeMin.y+ 24.0f);
-                //canvDrawList->AddRectFilled(devNodeMin, headerMax, IM_COL32(35, 38, 45, 255), 6.0f, ImDrawFlags_RoundCornersTop);
 
                 ImGui::SetCursorScreenPos(ImVec2(devNodeMin.x + devPadding, devNodeMin.y + devPadding));
                 ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + textWidth);
                 ImGui::TextUnformatted(cached_devices[i].name.c_str());
                 ImGui::PopTextWrapPos();
 
-                // Resize grip triangle in bottom-right
                 canvDrawList->AddTriangleFilled(
                     ImVec2(devNodeMax.x - 2.0f, devNodeMax.y - 2.0f),
                     ImVec2(devNodeMax.x - resizeHandleSize, devNodeMax.y - 2.0f),
@@ -282,30 +260,21 @@ void UserInterface::homePanel() {
                 ImGui::PopID();
             }
             canvDrawList->PopClipRect();
-
         }
 
         if (ImGui::BeginMenuBar()) {
             if (ImGui::BeginMenu("Devices")) {
-                //device panel, uses DeviceInspectorPanel object
                 ImGui::EndMenu();
             }
-
             if (ImGui::BeginMenu("Signals")) {
-                //signal panel, uses SignalInspectorPanel
                 ImGui::EndMenu();
             }
-
             if (ImGui::BeginMenu("Messages")) {
-                //message table panel, uses MessageTablePanel object
                 ImGui::EndMenu();
             }
-
             if (ImGui::BeginMenu("Bus Configuration")) {
-                //bus config panel, uses BusConfigPanel object
                 ImGui::EndMenu();
             }
-
             ImGui::EndMenuBar();
         }
     }
@@ -314,40 +283,12 @@ void UserInterface::homePanel() {
     ImGui::PopStyleVar();
 
     ImGui::Begin("Program Workspace");
-    ImDrawList* draw_list = ImGui::GetWindowDrawList();
-
-    //draws title rectangle
-    ImVec2 boxSize = ImVec2(150.0f, 50.0f);
-
     ImVec2 dockedWindowSize = ImGui::GetContentRegionAvail();
-    ImVec2 titleLocalPos = ImVec2((dockedWindowSize.x * 3) / 4, dockedWindowSize.y / 2);
-    ImGui::SetCursorPos(titleLocalPos);
 
-    ImVec2 pMin = ImGui::GetCursorScreenPos();
-    ImVec2 pMax = ImVec2(pMin.x + boxSize.x, pMin.y + boxSize.y);
-
-    draw_list->AddRectFilled(pMin, pMax, IM_COL32(100, 100, 100, 255), 4.0f);
-    draw_list->AddRect(pMin, pMax, IM_COL32(255, 255, 255, 255), 4.0f, 0, 2.0f);
-    ImGui::Dummy(boxSize);
-
-    //set text inside box
-    string title = "CAN Designer";
-    ImVec2 textSize = ImGui::CalcTextSize(title.c_str());
-
-    ImGui::SetCursorPos(ImVec2(titleLocalPos.x + (boxSize.x - textSize.x) / 2, titleLocalPos.y + (boxSize.y - textSize.y) / 2));
-    ImGui::PushItemWidth(dockedWindowSize.x);
-    ImGui::TextWrapped("%s", title.c_str());
-    ImGui::PopItemWidth();
-
-    //Added for Demo
-    // Database file selector panel
     ImGui::SetNextWindowSize(ImVec2(1050, 200), ImGuiCond_FirstUseEver);
-
     ImGui::SetCursorPos(ImVec2(dockedWindowSize.x / 6, dockedWindowSize.y / 4));
-    ImGui::BeginDisabled(fileOpened);
-    if (ImGui::Button("Open Database File")) {
-    ImGui::SetCursorPos(ImVec2(dockedWindowSize.x/6, dockedWindowSize.y/4));
-    if(loadButtonPressed){
+
+    if (loadButtonPressed) {
         ImGui::BeginDisabled(fileOpened);
         selectedDBPath = getDBFilePath();
         validFile = !selectedDBPathVaild(selectedDBPath, current_error);
@@ -355,10 +296,10 @@ void UserInterface::homePanel() {
             selectedDBPath = nullopt;
             ImGui::OpenPopup(current_error.getCodeID().c_str());
         }
-        loadButtonPressed= false;
+        loadButtonPressed = false;
         ImGui::EndDisabled();
     }
-    
+
     if (fileOpened) {
         ImGui::SameLine();
         if (ImGui::Button("Close Database")) {
@@ -377,7 +318,6 @@ void UserInterface::homePanel() {
 
     ImGui::SetCursorPos(ImVec2(dockedWindowSize.x / 6 + 50.0f, (dockedWindowSize.y / 4) + 40.0f));
     if (validFile) {
-        // Load database if newly selected
         if (selectedDBPath->string() != loaded_db_path) {
             NetworkProject dummy_project;
             if (db_manager.loadProject(selectedDBPath->string(), dummy_project)) {
@@ -407,7 +347,6 @@ void UserInterface::homePanel() {
                     selected_device_idx = 0;
                 }
 
-                // Device selector controls if more than one device exists
                 if (cached_devices.size() > 1) {
                     ImGui::SetCursorPos(ImVec2(dockedWindowSize.x / 6, dockedWindowSize.y / 2 - 40.0f));
                     if (ImGui::Button("< Prev") && selected_device_idx > 0) {
@@ -423,7 +362,6 @@ void UserInterface::homePanel() {
 
                 const auto& current_dev = cached_devices[selected_device_idx];
 
-                // Build connected bus IDs string
                 std::string bus_ids_str;
                 if (current_dev.connected_bus_ids.empty()) {
                     bus_ids_str = "None";
@@ -435,7 +373,6 @@ void UserInterface::homePanel() {
                     }
                 }
 
-                // Displays specs when dbpath is selected
                 for (int i = 0; i < 5; i++) {
                     ImGui::SetCursorPos(ImVec2(dockedWindowSize.x / 6, dockedWindowSize.y / 2 + (i * 40)));
                     switch (i) {
@@ -466,6 +403,7 @@ void UserInterface::homePanel() {
     else {
         ImGui::Text("No database file selected.");
     }
+
     DrawErrorPopup(current_error.getCodeID(), current_error.getMessage());
     ImGui::End();
 
