@@ -9,6 +9,7 @@
 #include "../Database/DatabaseManager.hpp"
 #include "../Error/Error.hpp"
 #include "../Project/DBCExporter.hpp"
+#include "Panels/SignalInspectorPanel.hpp"
 
 namespace fs = std::filesystem;
 
@@ -28,6 +29,9 @@ class UserInterface {
     std::vector<MessageInfo> cached_messages;
     std::vector<SignalInfo> cached_signals;
     int selected_device_idx = 0;
+
+    SignalInspectorPanel signal_inspector_panel;
+    bool show_signal_editor = true;
 
     void renderDatabaseInspector();
 

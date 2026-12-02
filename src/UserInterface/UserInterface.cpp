@@ -135,6 +135,10 @@ void UserInterface::homePanel() {
             //can be used to view the database tables
             ImGui::EndMenu();
         }
+        if (ImGui::BeginMenu("Window")){
+            ImGui::MenuItem("Signal Editor", nullptr, &show_signal_editor);
+            ImGui::EndMenu();
+        }
         ImGui::EndMainMenuBar();
     }
 
@@ -312,6 +316,7 @@ void UserInterface::homePanel() {
             cached_messages.clear();
             cached_signals.clear();
             selected_device_idx = 0;
+            signal_inspector_panel.resetSelection();
             validFile = false;
         }
     }
@@ -409,6 +414,9 @@ void UserInterface::homePanel() {
 
     if (fileOpened) {
         renderDatabaseInspector();
+    }
+    if (show_signal_editor) {
+        signal_inspector_panel.render(db_manager, &show_signal_editor);
     }
 }
 

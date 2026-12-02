@@ -136,13 +136,17 @@ add_library(CAN-Network-Designer-Core STATIC
         # UI related
         src/UserInterface/Window.cpp src/UserInterface/Window.hpp
         src/UserInterface/UserInterface.cpp src/UserInterface/UserInterface.hpp
+        src/UserInterface/Common/UiWidgets.cpp src/UserInterface/Common/UiWidgets.hpp
+        src/UserInterface/Panels/SignalInspectorPanel.cpp src/UserInterface/Panels/SignalInspectorPanel.hpp
         # Database related
         src/Database/Database.cpp src/Database/Database.hpp
         src/Database/DatabaseManager.cpp src/Database/DatabaseManager.hpp
         # Entity components
         src/Project/Bus.cpp src/Project/Bus.hpp
         src/Project/Device.cpp src/Project/Device.hpp
+        src/Project/Enums.hpp
         src/Project/Message.cpp src/Project/Message.hpp
+        src/Project/Signal.cpp src/Project/Signal.hpp
         src/Project/NetworkProject.cpp src/Project/NetworkProject.hpp
  )
 target_include_directories(CAN-Network-Designer-Core PUBLIC
@@ -192,3 +196,12 @@ add_executable(test_error
 target_link_libraries(test_error PRIVATE CAN-Network-Designer-Core)
 
 add_test(NAME ErrorTest COMMAND test_error)
+
+# ====================
+# Signal DB Test
+# ====================
+add_executable(test_signal_db
+    tests/test_signal_db.cpp
+)
+target_link_libraries(test_signal_db PRIVATE CAN-Network-Designer-Core)
+add_test(NAME SignalDbTest COMMAND test_signal_db)

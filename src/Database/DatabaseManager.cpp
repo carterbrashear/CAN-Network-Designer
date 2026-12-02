@@ -590,12 +590,260 @@ bool DatabaseManager::deleteMessage(int64_t message_id) {
     return true;
 }
 
+namespace {
+
+bool replaceSignalChildren(sqlite3* handle, int64_t signal_id, const Signal& signal, Error& out_error) {
+    {
+        const char* del_val_sql = "DELETE FROM signal_values WHERE signal_id = ?;";
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(handle, del_val_sql, -1, &stmt, nullptr) != SQLITE_OK) {
+            out_error = Error("DB", 501, sqlite3_errmsg(handle));
+            return false;
+        }
+        sqlite3_bind_int64(stmt, 1, signal_id);
+        int rc = sqlite3_step(stmt);
+        sqlite3_finalize(stmt);
+        if (rc != SQLITE_DONE) {
+            out_error = Error("DB", 501, sqlite3_errmsg(handle));
+            return false;
+        }
+    }
+
+    if (!signal.value_descriptions.empty()) {
+        const char* ins_val_sql = "INSERT INTO signal_values (signal_id, raw_value, description) VALUES (?, ?, ?);";
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(handle, ins_val_sql, -1, &stmt, nullptr) != SQLITE_OK) {
+            out_error = Error("DB", 501, sqlite3_errmsg(handle));
+            return false;
+        }
+        for (const auto& sv : signal.value_descriptions) {
+            sqlite3_reset(stmt);
+            sqlite3_clear_bindings(stmt);
+            sqlite3_bind_int64(stmt, 1, signal_id);
+            sqlite3_bind_int64(stmt, 2, sv.raw_value);
+            sqlite3_bind_text(stmt, 3, sv.description.c_str(), -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(stmt) != SQLITE_DONE) {
+                out_error = Error("DB", 501, sqlite3_errmsg(handle));
+                sqlite3_finalize(stmt);
+                return false;
+            }
+        }
+        sqlite3_finalize(stmt);
+    }
+
+    {
+        const char* del_rec_sql = "DELETE FROM signal_receivers WHERE signal_id = ?;";
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(handle, del_rec_sql, -1, &stmt, nullptr) != SQLITE_OK) {
+            out_error = Error("DB", 501, sqlite3_errmsg(handle));
+            return false;
+        }
+        sqlite3_bind_int64(stmt, 1, signal_id);
+        int rc = sqlite3_step(stmt);
+        sqlite3_finalize(stmt);
+        if (rc != SQLITE_DONE) {
+            out_error = Error("DB", 501, sqlite3_errmsg(handle));
+            return false;
+        }
+    }
+
+    if (!signal.receiver_device_ids.empty()) {
+        const char* ins_rec_sql = "INSERT INTO signal_receivers (signal_id, device_id) VALUES (?, ?);";
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(handle, ins_rec_sql, -1, &stmt, nullptr) != SQLITE_OK) {
+            out_error = Error("DB", 501, sqlite3_errmsg(handle));
+            return false;
+        }
+        for (int64_t dev_id : signal.receiver_device_ids) {
+            sqlite3_reset(stmt);
+            sqlite3_clear_bindings(stmt);
+            sqlite3_bind_int64(stmt, 1, signal_id);
+            sqlite3_bind_int64(stmt, 2, dev_id);
+            if (sqlite3_step(stmt) != SQLITE_DONE) {
+                out_error = Error("DB", 501, sqlite3_errmsg(handle));
+                sqlite3_finalize(stmt);
+                return false;
+            }
+        }
+        sqlite3_finalize(stmt);
+    }
+
+    return true;
+}
+
+void loadSignalChildren(sqlite3* handle, Signal& signal) {
+    {
+        const char* val_sql = "SELECT id, raw_value, description FROM signal_values WHERE signal_id = ? ORDER BY raw_value;";
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(handle, val_sql, -1, &stmt, nullptr) == SQLITE_OK) {
+            sqlite3_bind_int64(stmt, 1, signal.id);
+            while (sqlite3_step(stmt) == SQLITE_ROW) {
+                SignalValue sv;
+                sv.id = sqlite3_column_int64(stmt, 0);
+                sv.signal_id = signal.id;
+                sv.raw_value = sqlite3_column_int64(stmt, 1);
+                const unsigned char* dtext = sqlite3_column_text(stmt, 2);
+                sv.description = dtext ? reinterpret_cast<const char*>(dtext) : "";
+                signal.value_descriptions.push_back(std::move(sv));
+            }
+            sqlite3_finalize(stmt);
+        }
+    }
+
+    {
+        const char* rec_sql = "SELECT device_id FROM signal_receivers WHERE signal_id = ? ORDER BY device_id;";
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(handle, rec_sql, -1, &stmt, nullptr) == SQLITE_OK) {
+            sqlite3_bind_int64(stmt, 1, signal.id);
+            while (sqlite3_step(stmt) == SQLITE_ROW) {
+                signal.receiver_device_ids.push_back(sqlite3_column_int64(stmt, 0));
+            }
+            sqlite3_finalize(stmt);
+        }
+    }
+}
+
+Signal readSignalRow(sqlite3_stmt* stmt) {
+    Signal s;
+    s.id = sqlite3_column_int64(stmt, 0);
+    s.message_id = sqlite3_column_int64(stmt, 1);
+    const unsigned char* name_txt = sqlite3_column_text(stmt, 2);
+    s.name = name_txt ? reinterpret_cast<const char*>(name_txt) : "";
+    s.start_bit = static_cast<uint16_t>(sqlite3_column_int(stmt, 3));
+    s.bit_length = static_cast<uint16_t>(sqlite3_column_int(stmt, 4));
+    s.byte_order = static_cast<ByteOrder>(sqlite3_column_int(stmt, 5));
+    s.is_signed = sqlite3_column_int(stmt, 6) != 0;
+    s.data_type = Signal::inferDataType(s.bit_length, s.is_signed);
+    s.factor = sqlite3_column_double(stmt, 7);
+    s.offset = sqlite3_column_double(stmt, 8);
+    s.min_value = sqlite3_column_double(stmt, 9);
+    s.max_value = sqlite3_column_double(stmt, 10);
+    const unsigned char* unit_txt = sqlite3_column_text(stmt, 11);
+    s.unit = unit_txt ? reinterpret_cast<const char*>(unit_txt) : "";
+    s.mux_type = static_cast<MuxType>(sqlite3_column_int(stmt, 12));
+    if (sqlite3_column_type(stmt, 13) != SQLITE_NULL) {
+        s.mux_value = static_cast<uint32_t>(sqlite3_column_int64(stmt, 13));
+    }
+    const unsigned char* cmt_txt = sqlite3_column_text(stmt, 14);
+    s.comment = cmt_txt ? reinterpret_cast<const char*>(cmt_txt) : "";
+    return s;
+}
+
+} // namespace
+
 bool DatabaseManager::insertSignal(Signal &signal) {
+    if (!db.isOpen()) {
+        last_error = Error("DB", 504, "Database not open");
+        return false;
+    }
+
+    sqlite3* handle = db.getRawHandle();
+    sqlite3_exec(handle, "BEGIN IMMEDIATE;", nullptr, nullptr, nullptr);
+
+    const char* sql =
+        "INSERT INTO signals "
+        "(message_id, name, start_bit, bit_length, byte_order, is_signed, factor, offset, min_value, max_value, unit, mux_type, mux_value, comment) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(handle, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        last_error = Error("DB", 501, sqlite3_errmsg(handle));
+        sqlite3_exec(handle, "ROLLBACK;", nullptr, nullptr, nullptr);
+        return false;
+    }
+
+    sqlite3_bind_int64(stmt, 1, signal.message_id);
+    sqlite3_bind_text(stmt, 2, signal.name.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int(stmt, 3, static_cast<int>(signal.start_bit));
+    sqlite3_bind_int(stmt, 4, static_cast<int>(signal.bit_length));
+    sqlite3_bind_int(stmt, 5, static_cast<int>(signal.byte_order));
+    sqlite3_bind_int(stmt, 6, signal.is_signed ? 1 : 0);
+    sqlite3_bind_double(stmt, 7, signal.factor);
+    sqlite3_bind_double(stmt, 8, signal.offset);
+    sqlite3_bind_double(stmt, 9, signal.min_value);
+    sqlite3_bind_double(stmt, 10, signal.max_value);
+    sqlite3_bind_text(stmt, 11, signal.unit.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int(stmt, 12, static_cast<int>(signal.mux_type));
+    if (signal.mux_type == MuxType::MULTIPLEXED) {
+        sqlite3_bind_int64(stmt, 13, static_cast<int64_t>(signal.mux_value.value_or(0)));
+    } else {
+        sqlite3_bind_null(stmt, 13);
+    }
+    sqlite3_bind_text(stmt, 14, signal.comment.c_str(), -1, SQLITE_TRANSIENT);
+
+    if (sqlite3_step(stmt) != SQLITE_DONE) {
+        last_error = Error("DB", 501, sqlite3_errmsg(handle));
+        sqlite3_finalize(stmt);
+        sqlite3_exec(handle, "ROLLBACK;", nullptr, nullptr, nullptr);
+        return false;
+    }
+    sqlite3_finalize(stmt);
+
+    signal.id = sqlite3_last_insert_rowid(handle);
+    if (!replaceSignalChildren(handle, signal.id, signal, last_error)) {
+        sqlite3_exec(handle, "ROLLBACK;", nullptr, nullptr, nullptr);
+        return false;
+    }
+
+    sqlite3_exec(handle, "COMMIT;", nullptr, nullptr, nullptr);
     last_error = Error("DB", 0, "Signal inserted successfully");
     return true;
 }
 
 bool DatabaseManager::updateSignal(const Signal &signal) {
+    if (!db.isOpen()) {
+        last_error = Error("DB", 504, "Database not open");
+        return false;
+    }
+
+    sqlite3* handle = db.getRawHandle();
+    sqlite3_exec(handle, "BEGIN IMMEDIATE;", nullptr, nullptr, nullptr);
+
+    const char* sql =
+        "UPDATE signals SET "
+        "message_id = ?, name = ?, start_bit = ?, bit_length = ?, byte_order = ?, is_signed = ?, "
+        "factor = ?, offset = ?, min_value = ?, max_value = ?, unit = ?, mux_type = ?, mux_value = ?, comment = ? "
+        "WHERE id = ?;";
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(handle, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        last_error = Error("DB", 501, sqlite3_errmsg(handle));
+        sqlite3_exec(handle, "ROLLBACK;", nullptr, nullptr, nullptr);
+        return false;
+    }
+
+    sqlite3_bind_int64(stmt, 1, signal.message_id);
+    sqlite3_bind_text(stmt, 2, signal.name.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int(stmt, 3, static_cast<int>(signal.start_bit));
+    sqlite3_bind_int(stmt, 4, static_cast<int>(signal.bit_length));
+    sqlite3_bind_int(stmt, 5, static_cast<int>(signal.byte_order));
+    sqlite3_bind_int(stmt, 6, signal.is_signed ? 1 : 0);
+    sqlite3_bind_double(stmt, 7, signal.factor);
+    sqlite3_bind_double(stmt, 8, signal.offset);
+    sqlite3_bind_double(stmt, 9, signal.min_value);
+    sqlite3_bind_double(stmt, 10, signal.max_value);
+    sqlite3_bind_text(stmt, 11, signal.unit.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int(stmt, 12, static_cast<int>(signal.mux_type));
+    if (signal.mux_type == MuxType::MULTIPLEXED) {
+        sqlite3_bind_int64(stmt, 13, static_cast<int64_t>(signal.mux_value.value_or(0)));
+    } else {
+        sqlite3_bind_null(stmt, 13);
+    }
+    sqlite3_bind_text(stmt, 14, signal.comment.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 15, signal.id);
+
+    if (sqlite3_step(stmt) != SQLITE_DONE) {
+        last_error = Error("DB", 501, sqlite3_errmsg(handle));
+        sqlite3_finalize(stmt);
+        sqlite3_exec(handle, "ROLLBACK;", nullptr, nullptr, nullptr);
+        return false;
+    }
+    sqlite3_finalize(stmt);
+
+    if (!replaceSignalChildren(handle, signal.id, signal, last_error)) {
+        sqlite3_exec(handle, "ROLLBACK;", nullptr, nullptr, nullptr);
+        return false;
+    }
+
+    sqlite3_exec(handle, "COMMIT;", nullptr, nullptr, nullptr);
     last_error = Error("DB", 0, "Signal updated successfully");
     return true;
 }
@@ -760,4 +1008,139 @@ std::vector<SignalInfo> DatabaseManager::getSignals() {
     sqlite3_finalize(stmt);
 
     return list;
+}
+
+std::optional<Device> DatabaseManager::getDeviceById(int64_t device_id) {
+    if (!db.isOpen()) return std::nullopt;
+
+    const char* sql = "SELECT id, name, pos_x, pos_y, comment FROM devices WHERE id = ?;";
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db.getRawHandle(), sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        return std::nullopt;
+    }
+    sqlite3_bind_int64(stmt, 1, device_id);
+
+    std::optional<Device> result;
+    if (sqlite3_step(stmt) == SQLITE_ROW) {
+        Device d;
+        d.id = sqlite3_column_int64(stmt, 0);
+        const unsigned char* text = sqlite3_column_text(stmt, 1);
+        d.name = text ? reinterpret_cast<const char*>(text) : "";
+        d.pos_x = static_cast<float>(sqlite3_column_double(stmt, 2));
+        d.pos_y = static_cast<float>(sqlite3_column_double(stmt, 3));
+        const unsigned char* ctext = sqlite3_column_text(stmt, 4);
+        d.comment = ctext ? reinterpret_cast<const char*>(ctext) : "";
+        result = std::move(d);
+    }
+    sqlite3_finalize(stmt);
+    return result;
+}
+
+std::optional<Bus> DatabaseManager::getBusById(int64_t bus_id) {
+    if (!db.isOpen()) return std::nullopt;
+
+    const char* sql = "SELECT id, name, nominal_bit_rate, is_fd, color, comment FROM buses WHERE id = ?;";
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db.getRawHandle(), sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        return std::nullopt;
+    }
+    sqlite3_bind_int64(stmt, 1, bus_id);
+
+    std::optional<Bus> result;
+    if (sqlite3_step(stmt) == SQLITE_ROW) {
+        Bus b;
+        b.id = sqlite3_column_int64(stmt, 0);
+        const unsigned char* text = sqlite3_column_text(stmt, 1);
+        b.name = text ? reinterpret_cast<const char*>(text) : "";
+        b.nominal_bit_rate = sqlite3_column_int(stmt, 2);
+        b.is_fd = sqlite3_column_int(stmt, 3) != 0;
+        b.color = static_cast<uint32_t>(sqlite3_column_int64(stmt, 4));
+        const unsigned char* ctext = sqlite3_column_text(stmt, 5);
+        b.comment = ctext ? reinterpret_cast<const char*>(ctext) : "";
+        result = std::move(b);
+    }
+    sqlite3_finalize(stmt);
+    return result;
+}
+
+std::optional<MessageInfo> DatabaseManager::getMessageById(int64_t message_id) {
+    if (!db.isOpen()) return std::nullopt;
+
+    const char* sql = "SELECT id, bus_id, transmitter_id, can_id, is_extended, is_fd, dlc, name, cycle_time_ms, comment FROM messages WHERE id = ?;";
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db.getRawHandle(), sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        return std::nullopt;
+    }
+    sqlite3_bind_int64(stmt, 1, message_id);
+
+    std::optional<MessageInfo> result;
+    if (sqlite3_step(stmt) == SQLITE_ROW) {
+        MessageInfo m;
+        m.id = sqlite3_column_int64(stmt, 0);
+        m.bus_id = sqlite3_column_int64(stmt, 1);
+        if (sqlite3_column_type(stmt, 2) != SQLITE_NULL) {
+            m.transmitter_id = sqlite3_column_int64(stmt, 2);
+        } else {
+            m.transmitter_id = -1;
+        }
+        m.can_id = static_cast<uint32_t>(sqlite3_column_int64(stmt, 3));
+        m.is_extended = sqlite3_column_int(stmt, 4) != 0;
+        m.is_fd = sqlite3_column_int(stmt, 5) != 0;
+        m.dlc = sqlite3_column_int(stmt, 6);
+        const unsigned char* text = sqlite3_column_text(stmt, 7);
+        m.name = text ? reinterpret_cast<const char*>(text) : "";
+        m.cycle_time_ms = sqlite3_column_int(stmt, 8);
+        const unsigned char* ctext = sqlite3_column_text(stmt, 9);
+        m.comment = ctext ? reinterpret_cast<const char*>(ctext) : "";
+        result = std::move(m);
+    }
+    sqlite3_finalize(stmt);
+    return result;
+}
+
+std::vector<Signal> DatabaseManager::getSignalsForMessage(int64_t message_id) {
+    std::vector<Signal> list;
+    if (!db.isOpen()) return list;
+
+    const char* sql =
+        "SELECT id, message_id, name, start_bit, bit_length, byte_order, is_signed, factor, offset, min_value, max_value, unit, mux_type, mux_value, comment "
+        "FROM signals WHERE message_id = ? ORDER BY start_bit, id;";
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db.getRawHandle(), sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        return list;
+    }
+    sqlite3_bind_int64(stmt, 1, message_id);
+
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        Signal s = readSignalRow(stmt);
+        list.push_back(std::move(s));
+    }
+    sqlite3_finalize(stmt);
+
+    for (auto& s : list) {
+        loadSignalChildren(db.getRawHandle(), s);
+    }
+    return list;
+}
+
+std::optional<Signal> DatabaseManager::getSignalById(int64_t signal_id) {
+    if (!db.isOpen()) return std::nullopt;
+
+    const char* sql =
+        "SELECT id, message_id, name, start_bit, bit_length, byte_order, is_signed, factor, offset, min_value, max_value, unit, mux_type, mux_value, comment "
+        "FROM signals WHERE id = ?;";
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db.getRawHandle(), sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        return std::nullopt;
+    }
+    sqlite3_bind_int64(stmt, 1, signal_id);
+
+    std::optional<Signal> result;
+    if (sqlite3_step(stmt) == SQLITE_ROW) {
+        Signal s = readSignalRow(stmt);
+        loadSignalChildren(db.getRawHandle(), s);
+        result = std::move(s);
+    }
+    sqlite3_finalize(stmt);
+    return result;
 }

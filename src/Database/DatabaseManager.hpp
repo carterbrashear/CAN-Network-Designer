@@ -6,6 +6,7 @@
 #include <string_view>
 #include <string>
 #include <vector>
+#include <optional>
 #include <cstdint>
 
 struct MessageInfo {
@@ -19,6 +20,19 @@ struct MessageInfo {
     std::string name;
     int cycle_time_ms = 0;
     std::string comment;
+
+    uint8_t getPayloadBytes() const {
+        if (dlc <= 8) return static_cast<uint8_t>(dlc);
+        if (dlc == 9) return 12;
+        if (dlc == 10) return 16;
+        if (dlc == 11) return 20;
+        if (dlc == 12) return 24;
+        if (dlc == 13) return 32;
+        if (dlc == 14) return 48;
+        if (dlc == 15) return 64;
+        if (dlc <= 64) return static_cast<uint8_t>(dlc);
+        return 8;
+    }
 };
 
 struct SignalInfo {
@@ -83,6 +97,12 @@ public:
     std::vector<Bus> getBuses();
     std::vector<MessageInfo> getMessages();
     std::vector<SignalInfo> getSignals();
+
+    std::optional<Device> getDeviceById(int64_t device_id);
+    std::optional<Bus> getBusById(int64_t bus_id);
+    std::optional<MessageInfo> getMessageById(int64_t message_id);
+    std::vector<Signal> getSignalsForMessage(int64_t message_id);
+    std::optional<Signal> getSignalById(int64_t signal_id);
 
     const std::string& getCurrentFilePath() const { return current_file_path; }
     Error getLastError() const { return last_error; }
