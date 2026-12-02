@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <imgui.h>
-#include <imgui_internal.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
 #include <jetbrains_mono.h>
@@ -59,6 +58,8 @@ void UserInterface::end() const {
     }
 }
 
+//global flag to manage file loading sections while avoiding freezing from ImGui::
+bool loadButtonPressed= false;
 void UserInterface::homePanel() {
 
     ImGuiIO& io = ImGui::GetIO();
@@ -73,6 +74,12 @@ void UserInterface::homePanel() {
         if (ImGui::BeginMenu("File")) {
             if (ImGui::MenuItem("Load Project")) {
                 //move file selection logic here
+    
+    //menu bar for file, options, and view tabs
+    if(ImGui::BeginMainMenuBar()){
+        if(ImGui::BeginMenu("File")){
+            if (ImGui::MenuItem("Load Project")){
+                loadButtonPressed = true;
             }
             ImGui::BeginDisabled(!fileOpened);
             if (ImGui::BeginMenu("Save As")) {
@@ -192,9 +199,91 @@ void UserInterface::homePanel() {
 
         ImVec2 canvWindPos = ImGui::GetWindowPos();
         ImVec2 canvWindSize = ImGui::GetWindowSize();
+    ImGuiWindowFlags canvasWindowFlags= ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove;
+    if(ImGui::Begin("Canvas editor", nullptr, canvasWindowFlags)){
+        ImDrawList* canvDrawList= ImGui::GetWindowDrawList();
+        ImVec2 canvWindPos= ImGui::GetWindowPos();
+        ImVec2 canvWindSize= ImGui::GetWindowSize();
+
+        ImVec2 canvasOffset;
 
         ImVec2 canvRectMax = ImVec2(canvWindPos.x + canvWindSize.x, canvWindPos.y + canvWindSize.y);
         ImGui::GetWindowDrawList()->AddRectFilled(canvWindPos, canvRectMax, IM_COL32(255, 255, 255, 255));
+
+        canvDrawList->AddRectFilled(canvWindPos, canvRectMax, IM_COL32(255,255,255,255));
+        
+        canvDrawList->PushClipRect(canvWindPos, ImVec2(canvWindPos.x+ canvWindSize.x, canvWindPos.y+ canvWindSize.y), true);
+
+        static int activeDevNodeID= -1;
+        static dragMode drag_mode= dragMode::none;
+        const float resizeHandleSize= 12.0f;
+
+        constexpr float devNodeSize= 80.0f;
+        constexpr float devPadding= 4.0f;
+        const float textWidth= devNodeSize- 2.0f* devPadding;
+
+        if(!cached_devices.empty()){
+            for(int i=0; i< cached_devices.size(); i++){
+                ImGui::PushID(cached_devices[i].id);
+
+                ImVec2 devNodeMin(canvWindPos.x+ canvasOffset.x+ cached_devices[i].pos_x, canvWindPos.y+ canvasOffset.y+ cached_devices[i].pos_y);
+                ImVec2 devNodeMax(devNodeMin.x+ devNodeSize, devNodeMin.y+ devNodeSize);
+
+                ImVec2 handleMin(devNodeMax.x- resizeHandleSize, devNodeMax.y- resizeHandleSize);
+                //ImGui::SetCursorScreenPos(handleMin);
+
+                ImGui::SetCursorScreenPos(devNodeMin);
+                ImGui::InvisibleButton("body", ImVec2(devNodeSize, devNodeSize));
+
+                if(ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left) && drag_mode != dragMode::resize){
+                    activeDevNodeID= cached_devices[i].id;
+                    drag_mode= dragMode::move;
+                    ImVec2 delta= ImGui::GetIO().MouseDelta;
+                    cached_devices[i].pos_x += delta.x;
+                    cached_devices[i].pos_y += delta.y;
+                }
+                //resets dragging mode when not selecting
+                if(!ImGui::IsMouseDown(ImGuiMouseButton_Left)){
+                    activeDevNodeID= -1;
+                    drag_mode= dragMode::none;
+                }
+
+                bool isSelected = (activeDevNodeID == cached_devices[i].id);
+                ImU32 devBgColor, devBorderColor;
+                if(isSelected){
+                    devBgColor= IM_COL32(65, 70, 85, 255);
+                    devBorderColor= IM_COL32(100, 180, 255, 255);
+                }
+                else{
+                    devBgColor= IM_COL32(50, 52, 60, 255);
+                    devBorderColor= IM_COL32(100, 100, 110, 255);
+                }
+
+                // Node body & border
+                canvDrawList->AddRectFilled(devNodeMin, devNodeMax, devBgColor, 6.0f);
+                canvDrawList->AddRect(devNodeMin, devNodeMax, devBorderColor, 6.0f, 0, 1.5f);
+
+                //ImVec2 headerMax(devNodeMax.x, devNodeMin.y+ 24.0f);
+                //canvDrawList->AddRectFilled(devNodeMin, headerMax, IM_COL32(35, 38, 45, 255), 6.0f, ImDrawFlags_RoundCornersTop);
+
+                ImGui::SetCursorScreenPos(ImVec2(devNodeMin.x + devPadding, devNodeMin.y + devPadding));
+                ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + textWidth);
+                ImGui::TextUnformatted(cached_devices[i].name.c_str());
+                ImGui::PopTextWrapPos();
+
+                // Resize grip triangle in bottom-right
+                canvDrawList->AddTriangleFilled(
+                    ImVec2(devNodeMax.x - 2.0f, devNodeMax.y - 2.0f),
+                    ImVec2(devNodeMax.x - resizeHandleSize, devNodeMax.y - 2.0f),
+                    ImVec2(devNodeMax.x - 2.0f, devNodeMax.y - resizeHandleSize),
+                    IM_COL32(180, 180, 190, 200)
+                );
+
+                ImGui::PopID();
+            }
+            canvDrawList->PopClipRect();
+
+        }
 
         if (ImGui::BeginMenuBar()) {
             if (ImGui::BeginMenu("Devices")) {
@@ -257,15 +346,19 @@ void UserInterface::homePanel() {
     ImGui::SetCursorPos(ImVec2(dockedWindowSize.x / 6, dockedWindowSize.y / 4));
     ImGui::BeginDisabled(fileOpened);
     if (ImGui::Button("Open Database File")) {
+    ImGui::SetCursorPos(ImVec2(dockedWindowSize.x/6, dockedWindowSize.y/4));
+    if(loadButtonPressed){
+        ImGui::BeginDisabled(fileOpened);
         selectedDBPath = getDBFilePath();
         validFile = !selectedDBPathVaild(selectedDBPath, current_error);
         if (!validFile) {
             selectedDBPath = nullopt;
             ImGui::OpenPopup(current_error.getCodeID().c_str());
         }
+        loadButtonPressed= false;
+        ImGui::EndDisabled();
     }
-    ImGui::EndDisabled();
-
+    
     if (fileOpened) {
         ImGui::SameLine();
         if (ImGui::Button("Close Database")) {
