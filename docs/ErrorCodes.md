@@ -16,6 +16,8 @@ The ID is relative to where the error occured
 - DB: database
 - UK: unkown
 - PR: project 
+- FO: file opener
+- DBC: DBC importer or exporter
 
 ## Example Errors
 
