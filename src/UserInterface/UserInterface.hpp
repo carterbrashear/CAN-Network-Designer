@@ -8,6 +8,8 @@
 #include "../Project/DemoFileOpener.hpp"
 #include "../Database/DatabaseManager.hpp"
 #include "../Error/Error.hpp"
+#include "../Project/DBCExporter.hpp"
+
 namespace fs = std::filesystem;
 
 class UserInterface {

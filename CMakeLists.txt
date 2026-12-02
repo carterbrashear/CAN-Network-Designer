@@ -132,6 +132,7 @@ add_library(CAN-Network-Designer-Core STATIC
         src/Application.cpp src/Application.hpp
         src/Project/DemoFileOpener.cpp  src/Project/DemoFileOpener.hpp
         src/Error/Error.cpp src/Error/Error.hpp
+        src/Project/DBCExporter.cpp src/Project/DBCExporter.hpp
         # UI related
         src/UserInterface/Window.cpp src/UserInterface/Window.hpp
         src/UserInterface/UserInterface.cpp src/UserInterface/UserInterface.hpp
