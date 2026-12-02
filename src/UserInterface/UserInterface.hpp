@@ -31,7 +31,7 @@ class UserInterface {
 
     void renderDatabaseInspector();
 
-    enum class dragMode{none, move, resize};
+    enum class dragMode { none, move, resize };
 
 public:
     explicit UserInterface(Window& win) : window(win) {}
@@ -40,10 +40,12 @@ public:
 
     static void begin();
     void end() const;
-   
+
     void homePanel();
 
     void DrawErrorPopup(string popup_id, string error_message);
+
+    void UserInterface::deviceUI();
 
     ~UserInterface();
 };
