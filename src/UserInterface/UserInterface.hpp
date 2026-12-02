@@ -45,7 +45,7 @@ public:
 
     void DrawErrorPopup(string popup_id, string error_message);
 
-    void UserInterface::deviceUI();
+    void deviceUI();
 
     ~UserInterface();
 };
