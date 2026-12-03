@@ -6,7 +6,6 @@
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
 #include <jetbrains_mono.h>
-
 #include "Window.hpp"
 
 //flag to disable docking, can be applied to any window
@@ -326,8 +325,8 @@ void UserInterface::homePanel() {
                     }
                     //new name upon creation
                     newDevice.name = "New Device";
-                    newDevice.pos_x= canvWindPos.x+ 100.0f;
-                    newDevice.pos_y= canvWindPos.y+ 400.0f;
+                    newDevice.pos_x= canvWindSize.x/2.0f;
+                    newDevice.pos_y= canvWindSize.y/2.0f;
                     newDevice.comment= "";
                     //testing color
                     newDevice.hexColor= 0xFF0000;
