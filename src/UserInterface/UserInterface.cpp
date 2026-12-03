@@ -61,8 +61,7 @@ void UserInterface::end() const {
 
 bool loadButtonPressed = false;
 void UserInterface::homePanel() {
-    ImGuiIO& io = ImGui::GetIO();
-    const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
+    ImGuiViewport* mainWinSize= ImGui::GetMainViewport();
 
     //variables for dbc file exporting
     static std::optional<std::filesystem::path> pending_dbc_path = std::nullopt;
@@ -187,13 +186,18 @@ void UserInterface::homePanel() {
         ImGui::EndPopup();
     }
 
-    ImGui::SetNextWindowPos(ImVec2(mainViewport->WorkPos.x + (ImGui::GetWindowWidth() / 2), mainViewport->WorkPos.y + (ImGui::GetWindowHeight() / 8)));
-    ImGui::SetNextWindowSize(mainViewport->WorkSize);
+    //ImGui::SetNextWindowPos(ImVec2(mainViewport->WorkPos.x + (ImGui::GetWindowWidth() / 2), mainViewport->WorkPos.y + (ImGui::GetWindowHeight() / 8)));
+    //ImGui::SetNextWindowSize(mainViewport->WorkSize);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2.0f);
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.2f, 0.6f, 1.0f, 1.0f));
 
     //canvas window, cannot be moved, set as a specific size 
-    ImGuiWindowFlags canvasWindowFlags = ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove;
+    ImGuiWindowFlags canvasWindowFlags=(ImGuiWindowFlags_MenuBar|ImGuiWindowFlags_NoBackground|
+    ImGuiWindowFlags_NoCollapse);
+
+    ImGui::SetNextWindowPos(ImVec2( mainWinSize->WorkPos.x+(mainWinSize->WorkSize.x/2), mainWinSize->WorkPos.y ),ImGuiCond_FirstUseEver);
+
+    ImGui::SetNextWindowSize(ImVec2(mainWinSize->WorkSize.x, (mainWinSize->WorkSize.y )), ImGuiCond_FirstUseEver);
     if (ImGui::Begin("Canvas editor", nullptr, canvasWindowFlags)) {
         ImDrawList* canvDrawList = ImGui::GetWindowDrawList();
         ImVec2 canvWindPos = ImGui::GetWindowPos();
@@ -213,7 +217,53 @@ void UserInterface::homePanel() {
         constexpr float devPadding = 4.0f;
         const float textWidth = devNodeSize - 2.0f * devPadding;
 
-        if (!cached_devices.empty()) {
+        if(!cached_devices.empty()){
+
+            //caclulate centroid position of each bus based on the positions of every device connected to each one and render
+            for(const auto& bus : cached_buses){
+                std::vector<ImVec2> connectedDevicePositions;
+                for(const auto& device : cached_devices){
+                    const bool connected = std::find(
+                        device.connected_bus_ids.begin(),
+                        device.connected_bus_ids.end(),
+                        bus.id
+                    ) != device.connected_bus_ids.end();
+
+                    if(connected){
+                        connectedDevicePositions.emplace_back(
+                            canvWindPos.x + device.pos_x + devNodeSize / 2.0f,
+                            canvWindPos.y + device.pos_y + devNodeSize / 2.0f
+                        );
+                    }
+                }
+                if(connectedDevicePositions.empty()){
+                    continue;
+                }
+                    ImVec2 centroid(0.0f, 0.0f);
+                    for(const auto& pos : connectedDevicePositions){
+                        centroid.x += pos.x;
+                        centroid.y += pos.y;
+                    }
+                    centroid.x /= connectedDevicePositions.size();
+                    centroid.y /= connectedDevicePositions.size();
+                    // Draws lines in a graph like structure
+                    for(const auto& pos : connectedDevicePositions){
+                        canvDrawList->AddLine(centroid, pos, IM_COL32(173, 216, 230, 255), 2.0f);
+                    }
+
+                    // Draw the bus node at the centroid position
+                    ImVec2 busNodeMin(centroid.x - devNodeSize / 2.0f, centroid.y - devNodeSize / 2.0f);
+                    ImVec2 busNodeMax(centroid.x + devNodeSize / 2.0f, centroid.y + devNodeSize / 2.0f);
+                    canvDrawList->AddRectFilled(busNodeMin, busNodeMax, IM_COL32(173, 216, 230, 255), 6.0f);
+                    canvDrawList->AddRect(busNodeMin, busNodeMax, IM_COL32(0, 191, 255, 255), 6.0f, 0, 1.5f);
+                    
+                    // Display bus name
+                    ImGui::SetCursorScreenPos(ImVec2(busNodeMin.x + devPadding, busNodeMin.y + devPadding));
+                    ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + textWidth);
+                    ImGui::TextUnformatted(bus.name.c_str());
+                    ImGui::PopTextWrapPos();
+            }
+
             for (int i = 0; i < static_cast<int>(cached_devices.size()); i++) {
                 ImGui::PushID(cached_devices[i].id);
 
@@ -260,14 +310,50 @@ void UserInterface::homePanel() {
                     ImVec2(devNodeMax.x - 2.0f, devNodeMax.y - resizeHandleSize),
                     IM_COL32(180, 180, 190, 200)
                 );
-
                 ImGui::PopID();
             }
             canvDrawList->PopClipRect();
-        }
 
-        if (ImGui::BeginMenuBar()) {
-            if (ImGui::BeginMenu("Devices")) {
+        if (ImGui::BeginMenuBar()){
+            if (ImGui::BeginMenu("Devices")){
+                if(ImGui::MenuItem("Add Device")){
+                    Device newDevice;
+                    if(cached_devices.empty()){
+                        newDevice.id = 1;
+                    }
+                    else {
+                        newDevice.id = cached_devices.size()+1;
+                    }
+                    //new name upon creation
+                    newDevice.name = "New Device";
+                    newDevice.pos_x= canvWindPos.x+ 100.0f;
+                    newDevice.pos_y= canvWindPos.y+ 400.0f;
+                    newDevice.comment= "";
+                    //testing color
+                    newDevice.hexColor= 0xFF0000;
+                    cached_devices.push_back(newDevice);
+                    db_manager.insertDevice(newDevice);
+                }
+                if(ImGui::BeginMenu("Remove Device", !cached_devices.empty())){
+                    int selected_device_idx = -1;
+                    for(int i=0; i<static_cast<int>(cached_devices.size()); i++){
+                        ImGui::PushID(cached_devices[i].id);
+                        string deviceLabel= cached_devices[i].name + " (ID: " + std::to_string(cached_devices[i].id) + ")";
+                        if(ImGui::MenuItem(deviceLabel.c_str())){
+                            selected_device_idx = i;
+                        }
+                        ImGui::PopID();
+                    }
+                    if(selected_device_idx != -1){
+                        db_manager.deleteDevice(cached_devices[selected_device_idx].id);
+                        cached_devices.erase(cached_devices.begin() + selected_device_idx);
+                    }
+
+                    if(selected_device_idx >= static_cast<int>(cached_devices.size())){
+                        selected_device_idx = static_cast<int>(cached_devices.size()) - 1;
+                    }
+                    ImGui::EndMenu();
+                }
                 ImGui::EndMenu();
             }
             if (ImGui::BeginMenu("Signals")) {
@@ -276,13 +362,15 @@ void UserInterface::homePanel() {
             if (ImGui::BeginMenu("Messages")) {
                 ImGui::EndMenu();
             }
-            if (ImGui::BeginMenu("Bus Configuration")) {
+            if (ImGui::BeginMenu("Busses")) {
+
                 ImGui::EndMenu();
             }
             ImGui::EndMenuBar();
         }
+        }
+        ImGui::End();
     }
-    ImGui::End();
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
 
