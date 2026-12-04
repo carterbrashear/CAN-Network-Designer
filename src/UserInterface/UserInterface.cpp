@@ -69,8 +69,8 @@ void UserInterface::homePanel() {
 
     //menu bar for file, options, and view tabs
     if (ImGui::BeginMainMenuBar()) {
-        if (ImGui::BeginMenu("File")) {
-            if (ImGui::MenuItem("Load Project")) {
+        if(ImGui::BeginMenu("File")){
+            if(ImGui::MenuItem("Load Project")){
                 loadButtonPressed = true;
             }
             ImGui::BeginDisabled(!fileOpened);
@@ -194,9 +194,9 @@ void UserInterface::homePanel() {
     ImGuiWindowFlags canvasWindowFlags=(ImGuiWindowFlags_MenuBar|ImGuiWindowFlags_NoBackground|
     ImGuiWindowFlags_NoCollapse);
 
-    ImGui::SetNextWindowPos(ImVec2( mainWinSize->WorkPos.x+(mainWinSize->WorkSize.x/2), mainWinSize->WorkPos.y ),ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImVec2( mainWinSize->WorkPos.x+(mainWinSize->WorkSize.x/2), mainWinSize->WorkPos.y+(mainWinSize->WorkSize.y/8)),ImGuiCond_FirstUseEver);
 
-    ImGui::SetNextWindowSize(ImVec2(mainWinSize->WorkSize.x, (mainWinSize->WorkSize.y )), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(mainWinSize->WorkSize.x, (mainWinSize->WorkSize.y)), ImGuiCond_FirstUseEver);
     if (ImGui::Begin("Canvas editor", nullptr, canvasWindowFlags)) {
         ImDrawList* canvDrawList = ImGui::GetWindowDrawList();
         ImVec2 canvWindPos = ImGui::GetWindowPos();
@@ -217,7 +217,6 @@ void UserInterface::homePanel() {
         const float textWidth = devNodeSize - 2.0f * devPadding;
 
         if(!cached_devices.empty()){
-
             //caclulate centroid position of each bus based on the positions of every device connected to each one and render
             for(const auto& bus : cached_buses){
                 std::vector<ImVec2> connectedDevicePositions;
@@ -249,18 +248,22 @@ void UserInterface::homePanel() {
                     for(const auto& pos : connectedDevicePositions){
                         canvDrawList->AddLine(centroid, pos, IM_COL32(173, 216, 230, 255), 2.0f);
                     }
+                ImGui::PushID(bus.id);
+                // Draw the bus node at the centroid position
+                ImVec2 busNodeMin(centroid.x - devNodeSize / 2.0f, centroid.y - devNodeSize / 2.0f);
+                ImVec2 busNodeMax(centroid.x + devNodeSize / 2.0f, centroid.y + devNodeSize / 2.0f);
+                ImGui::SetCursorScreenPos(busNodeMin);
+                ImGui::InvisibleButton("bus_node", ImVec2(busNodeMax.x - busNodeMin.x, busNodeMax.y - busNodeMin.y));
+                canvDrawList->AddRectFilled(busNodeMin, busNodeMax, IM_COL32(173, 216, 230, 255), 6.0f);
+                canvDrawList->AddRect(busNodeMin, busNodeMax, IM_COL32(0, 191, 255, 255), 6.0f, 0, 1.5f);
+                
+                // Display bus name
+                ImGui::SetCursorScreenPos(ImVec2(busNodeMin.x + devPadding, busNodeMin.y + devPadding));
+                ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + textWidth);
+                ImGui::TextUnformatted(bus.name.c_str());
+                ImGui::PopTextWrapPos();
 
-                    // Draw the bus node at the centroid position
-                    ImVec2 busNodeMin(centroid.x - devNodeSize / 2.0f, centroid.y - devNodeSize / 2.0f);
-                    ImVec2 busNodeMax(centroid.x + devNodeSize / 2.0f, centroid.y + devNodeSize / 2.0f);
-                    canvDrawList->AddRectFilled(busNodeMin, busNodeMax, IM_COL32(173, 216, 230, 255), 6.0f);
-                    canvDrawList->AddRect(busNodeMin, busNodeMax, IM_COL32(0, 191, 255, 255), 6.0f, 0, 1.5f);
-                    
-                    // Display bus name
-                    ImGui::SetCursorScreenPos(ImVec2(busNodeMin.x + devPadding, busNodeMin.y + devPadding));
-                    ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + textWidth);
-                    ImGui::TextUnformatted(bus.name.c_str());
-                    ImGui::PopTextWrapPos();
+                ImGui::PopID();
             }
 
             for (int i = 0; i < static_cast<int>(cached_devices.size()); i++) {
@@ -362,7 +365,41 @@ void UserInterface::homePanel() {
                 ImGui::EndMenu();
             }
             if (ImGui::BeginMenu("Busses")) {
+                if(ImGui::MenuItem("Add Bus")){
+                    Bus newBus;
+                    if(cached_buses.empty()){
+                        newBus.id = 1;
+                    }
+                    else {
+                        newBus.id = cached_buses.size()+1;
+                    }
+                    //new name upon creation
+                    newBus.name = "New Bus";
+                    newBus.nominal_bit_rate= 500000;
+                    cached_buses.push_back(newBus);
+                    db_manager.insertBus(newBus);
+                }
+                if(ImGui::BeginMenu("Remove Bus", !cached_buses.empty())){
+                    int selected_bus_idx = -1;
+                    for(int i=0; i<static_cast<int>(cached_buses.size()); i++){
+                        ImGui::PushID(cached_buses[i].id);
+                        string busLabel= cached_buses[i].name + " (ID: " + std::to_string(cached_buses[i].id) + ")";
+                        if(ImGui::MenuItem(busLabel.c_str())){
+                            selected_bus_idx = i;
+                        }
+                        ImGui::PopID();
+                    }
+                    if(selected_bus_idx != -1){
+                        db_manager.deleteBus(cached_buses[selected_bus_idx].id);
+                        cached_buses.erase(cached_buses.begin() + selected_bus_idx);
+                    }
 
+                    if(selected_bus_idx >= static_cast<int>(cached_buses.size())){
+                        selected_bus_idx = static_cast<int>(cached_buses.size()) - 1;
+                    }
+                    ImGui::EndMenu();
+
+                }
                 ImGui::EndMenu();
             }
             ImGui::EndMenuBar();
