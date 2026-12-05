@@ -73,6 +73,30 @@ void UserInterface::homePanel() {
             if(ImGui::MenuItem("Load Project")){
                 loadButtonPressed = true;
             }
+            if (ImGui::MenuItem("Create New Project")) {
+                selectedDBPath = getDBExportPath();
+                if (!selectedDBPathVaild(selectedDBPath, current_error)) {
+                    if(!db_manager.newProject(selectedDBPath->string())){
+                        current_error=db_manager.getLastError();
+                        ImGui::OpenPopup(current_error.getCodeID().c_str());
+                    }else{
+                        validFile = true;
+                        loaded_db_path = selectedDBPath->string();
+                        fileOpened = true;
+
+                        cached_devices = db_manager.getDevices();
+                        cached_buses = db_manager.getBuses();
+                        cached_messages = db_manager.getMessages();
+                        cached_signals = db_manager.getSignals();
+
+                        selected_device_idx = 0;
+                    }
+
+                }
+                else {
+                    ImGui::OpenPopup(current_error.getCodeID().c_str());
+                }
+            }
             ImGui::BeginDisabled(!fileOpened);
             if (ImGui::BeginMenu("Save As")) {
                 if (ImGui::MenuItem("DBC File (.dbc)")) {
@@ -394,42 +418,44 @@ void UserInterface::homePanel() {
             }
             canvDrawList->PopClipRect();
 
-        if (ImGui::BeginMenuBar()){
-            if (ImGui::BeginMenu("Devices")){
-                if(ImGui::MenuItem("Add Device")){
+        
+        }
+        if (ImGui::BeginMenuBar()) {
+            if (ImGui::BeginMenu("Devices")) {
+                if (ImGui::MenuItem("Add Device")) {
                     Device newDevice;
-                    if(cached_devices.empty()){
+                    if (cached_devices.empty()) {
                         newDevice.id = 1;
                     }
                     else {
-                        newDevice.id = cached_devices.size()+1;
+                        newDevice.id = cached_devices.size() + 1;
                     }
                     //new name upon creation
                     newDevice.name = "New Device";
-                    newDevice.pos_x= canvWindSize.x/2.0f;
-                    newDevice.pos_y= canvWindSize.y/2.0f;
-                    newDevice.comment= "";
+                    newDevice.pos_x = canvWindSize.x / 2.0f;
+                    newDevice.pos_y = canvWindSize.y / 2.0f;
+                    newDevice.comment = "";
                     //testing color
-                    newDevice.hexColor= 0xFF0000;
+                    newDevice.hexColor = 0xFF0000;
                     cached_devices.push_back(newDevice);
                     db_manager.insertDevice(newDevice);
                 }
-                if(ImGui::BeginMenu("Remove Device", !cached_devices.empty())){
+                if (ImGui::BeginMenu("Remove Device", !cached_devices.empty())) {
                     int selected_device_idx = -1;
-                    for(int i=0; i<static_cast<int>(cached_devices.size()); i++){
+                    for (int i = 0; i < static_cast<int>(cached_devices.size()); i++) {
                         ImGui::PushID(cached_devices[i].id);
-                        string deviceLabel= cached_devices[i].name + " (ID: " + std::to_string(cached_devices[i].id) + ")";
-                        if(ImGui::MenuItem(deviceLabel.c_str())){
+                        string deviceLabel = cached_devices[i].name + " (ID: " + std::to_string(cached_devices[i].id) + ")";
+                        if (ImGui::MenuItem(deviceLabel.c_str())) {
                             selected_device_idx = i;
                         }
                         ImGui::PopID();
                     }
-                    if(selected_device_idx != -1){
+                    if (selected_device_idx != -1) {
                         db_manager.deleteDevice(cached_devices[selected_device_idx].id);
                         cached_devices.erase(cached_devices.begin() + selected_device_idx);
                     }
 
-                    if(selected_device_idx >= static_cast<int>(cached_devices.size())){
+                    if (selected_device_idx >= static_cast<int>(cached_devices.size())) {
                         selected_device_idx = static_cast<int>(cached_devices.size()) - 1;
                     }
                     ImGui::EndMenu();
@@ -443,36 +469,36 @@ void UserInterface::homePanel() {
                 ImGui::EndMenu();
             }
             if (ImGui::BeginMenu("Busses")) {
-                if(ImGui::MenuItem("Add Bus")){
+                if (ImGui::MenuItem("Add Bus")) {
                     Bus newBus;
-                    if(cached_buses.empty()){
+                    if (cached_buses.empty()) {
                         newBus.id = 1;
                     }
                     else {
-                        newBus.id = cached_buses.size()+1;
+                        newBus.id = cached_buses.size() + 1;
                     }
                     //new name upon creation
                     newBus.name = "New Bus";
-                    newBus.nominal_bit_rate= 500000;
+                    newBus.nominal_bit_rate = 500000;
                     cached_buses.push_back(newBus);
                     db_manager.insertBus(newBus);
                 }
-                if(ImGui::BeginMenu("Remove Bus", !cached_buses.empty())){
+                if (ImGui::BeginMenu("Remove Bus", !cached_buses.empty())) {
                     int selected_bus_idx = -1;
-                    for(int i=0; i<static_cast<int>(cached_buses.size()); i++){
+                    for (int i = 0; i < static_cast<int>(cached_buses.size()); i++) {
                         ImGui::PushID(cached_buses[i].id);
-                        string busLabel= cached_buses[i].name + " (ID: " + std::to_string(cached_buses[i].id) + ")";
-                        if(ImGui::MenuItem(busLabel.c_str())){
+                        string busLabel = cached_buses[i].name + " (ID: " + std::to_string(cached_buses[i].id) + ")";
+                        if (ImGui::MenuItem(busLabel.c_str())) {
                             selected_bus_idx = i;
                         }
                         ImGui::PopID();
                     }
-                    if(selected_bus_idx != -1){
+                    if (selected_bus_idx != -1) {
                         db_manager.deleteBus(cached_buses[selected_bus_idx].id);
                         cached_buses.erase(cached_buses.begin() + selected_bus_idx);
                     }
 
-                    if(selected_bus_idx >= static_cast<int>(cached_buses.size())){
+                    if (selected_bus_idx >= static_cast<int>(cached_buses.size())) {
                         selected_bus_idx = static_cast<int>(cached_buses.size()) - 1;
                     }
                     ImGui::EndMenu();
@@ -481,7 +507,6 @@ void UserInterface::homePanel() {
                 ImGui::EndMenu();
             }
             ImGui::EndMenuBar();
-        }
         }
         ImGui::End();
     }

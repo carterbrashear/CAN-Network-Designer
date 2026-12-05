@@ -71,7 +71,7 @@ public:
     void closeDatabase();
     bool isOpen() const;
 
-    bool newProject(std::string_view path, NetworkProject& project);
+    bool newProject(std::string_view path);
     bool loadProject(std::string_view path, NetworkProject& out_project);
     bool saveProject(std::string_view path, const NetworkProject& project);
 
