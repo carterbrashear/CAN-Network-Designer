@@ -73,6 +73,7 @@ void UserInterface::homePanel() {
             if(ImGui::MenuItem("Load Project")){
                 loadButtonPressed = true;
             }
+            ImGui::BeginDisabled(fileOpened);
             if (ImGui::MenuItem("Create New Project")) {
                 selectedDBPath = getDBExportPath();
                 if (!selectedDBPathVaild(selectedDBPath, current_error)) {
@@ -97,6 +98,7 @@ void UserInterface::homePanel() {
                     ImGui::OpenPopup(current_error.getCodeID().c_str());
                 }
             }
+            ImGui::EndDisabled();
             ImGui::BeginDisabled(!fileOpened);
             if (ImGui::BeginMenu("Save As")) {
                 if (ImGui::MenuItem("DBC File (.dbc)")) {
