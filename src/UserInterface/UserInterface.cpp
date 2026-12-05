@@ -275,6 +275,84 @@ void UserInterface::homePanel() {
                 ImGui::SetCursorScreenPos(devNodeMin);
                 ImGui::InvisibleButton("body", ImVec2(devNodeSize, devNodeSize));
 
+                //menu for device to bus connections
+                if (ImGui::BeginPopupContextItem("DeviceContextMenu", ImGuiPopupFlags_MouseButtonRight)) {
+                    Device& device = cached_devices[i];
+                    ImGui::Text("%s", device.name.c_str());
+                    ImGui::Separator();
+                    bool hasAvailableBuses = false;
+                    for (int j = 0; j < static_cast<int>(cached_buses.size()); j++) {
+                        bool connected = std::find(device.connected_bus_ids.begin(), device.connected_bus_ids.end(), cached_buses[j].id) != device.connected_bus_ids.end();
+                        if (!connected) {
+                            hasAvailableBuses = true;
+                            break;
+                        }
+                    }
+
+                    if (ImGui::BeginMenu("Connect to Bus", hasAvailableBuses)) {
+                        for (int j = 0; j < static_cast<int>(cached_buses.size()); j++) {
+                            bool connected = std::find(device.connected_bus_ids.begin(), device.connected_bus_ids.end(), cached_buses[j].id) != device.connected_bus_ids.end();
+                            if (!connected) {
+                                std::string label = cached_buses[j].name + " (ID: " +std::to_string(cached_buses[j].id) + ")";
+                                if (ImGui::MenuItem(label.c_str())) {
+                                    device.connected_bus_ids.push_back(cached_buses[j].id);
+                                    if (!db_manager.updateDevice(device)) {
+                                        //revert change if the database fails to update
+                                        device.connected_bus_ids.pop_back();
+                                        //set the error
+                                        current_error = db_manager.getLastError();
+                                    }
+                                }
+                            }
+                        }
+                        ImGui::EndMenu();
+                    }
+
+                    bool hasConnections = !device.connected_bus_ids.empty();
+                    if (ImGui::BeginMenu("Remove Bus Connection", hasConnections)) {
+                        //copy IDs so the original vector isn't modified during iteration
+                        std::vector<int64_t> connectedBusIDs = device.connected_bus_ids;
+                        for (int j = 0; j < static_cast<int>(connectedBusIDs.size()); j++) {
+                            int64_t bus_id = connectedBusIDs[j];
+                            int busIndex = -1;
+                            //look for corresponding bus
+                            for (int k = 0; k < static_cast<int>(cached_buses.size()); k++) {
+                                if (cached_buses[k].id == bus_id) {
+                                    busIndex = k;
+                                    break;
+                                }
+                            }
+                            if (busIndex != -1) {
+                                std::string label = cached_buses[busIndex].name + " (ID: " + std::to_string(bus_id) + ")";
+                                if (ImGui::MenuItem(label.c_str())) {
+                                    int connectionIndex = -1;
+                                    //look for connection in device
+                                    for (int k = 0; k < static_cast<int>(device.connected_bus_ids.size()); k++) {
+                                        if (device.connected_bus_ids[k] == bus_id) {
+                                            connectionIndex = k;
+                                            break;
+                                        }
+                                    }
+                                    if (connectionIndex != -1) {
+
+                                        //remove connection
+                                        device.connected_bus_ids.erase(device.connected_bus_ids.begin() + connectionIndex);
+
+                                        //save changes
+                                        if (!db_manager.updateDevice(device)) {
+                                            //undo if update fails
+                                            device.connected_bus_ids.insert(device.connected_bus_ids.begin() + connectionIndex, bus_id);
+                                            current_error = db_manager.getLastError();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        ImGui::EndMenu();
+                    }
+                    ImGui::EndPopup();
+                }
+
                 if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left) && drag_mode != dragMode::resize) {
                     activeDevNodeID = cached_devices[i].id;
                     drag_mode = dragMode::move;
