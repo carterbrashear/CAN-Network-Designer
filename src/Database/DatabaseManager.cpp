@@ -283,7 +283,7 @@ bool DatabaseManager::initializeSchema(std::string_view schema_sql) {
     return true;
 }
 
-bool DatabaseManager::newProject(std::string_view path, NetworkProject &project) {
+bool DatabaseManager::newProject(std::string_view path) {
     if (!openDatabase(path)) {
         return false;
     }
