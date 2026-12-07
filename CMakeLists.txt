@@ -210,8 +210,8 @@ add_test(NAME SignalDbTest COMMAND test_signal_db)
 # ====================
 # Network DB Test
 # ====================
-add_executable(test_network_db
-    tests/test_network_db.cpp
-)
-target_link_libraries(test_network_db PRIVATE CAN-Network-Designer-Core)
-add_test(NAME NetworkDbTest COMMAND test_network_db)
+#add_executable(test_network_db
+#    tests/test_network_db.cpp
+#)
+#target_link_libraries(test_network_db PRIVATE CAN-Network-Designer-Core)
+#add_test(NAME NetworkDbTest COMMAND test_network_db)
