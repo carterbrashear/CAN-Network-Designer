@@ -553,11 +553,93 @@ bool DatabaseManager::deleteBus(int64_t bus_id) {
 }
 
 bool DatabaseManager::insertMessage(Message &message) {
+    if (!db.isOpen()) {
+        last_error = Error("DB", 504, "Database not open");
+        return false;
+    }
+
+    sqlite3* handle = db.getRawHandle();
+    const char* sql =
+        "INSERT INTO messages (bus_id, transmitter_id, can_id, is_extended, is_fd, dlc, name, cycle_time_ms, comment) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);";
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(handle, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        last_error = Error("DB", 501, sqlite3_errmsg(handle));
+        return false;
+    }
+
+    sqlite3_bind_int64(stmt, 1, message.bus_id);
+    if (message.transmitter_id.has_value() && *message.transmitter_id >= 0) {
+        sqlite3_bind_int64(stmt, 2, *message.transmitter_id);
+    } else {
+        sqlite3_bind_null(stmt, 2);
+    }
+    sqlite3_bind_int64(stmt, 3, static_cast<int64_t>(message.can_id));
+    sqlite3_bind_int(stmt, 4, message.is_extended ? 1 : 0);
+    sqlite3_bind_int(stmt, 5, message.is_fd ? 1 : 0);
+    sqlite3_bind_int(stmt, 6, static_cast<int>(message.dlc));
+    sqlite3_bind_text(stmt, 7, message.name.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int(stmt, 8, static_cast<int>(message.cycle_time_ms));
+    if (!message.comment.empty()) {
+        sqlite3_bind_text(stmt, 9, message.comment.c_str(), -1, SQLITE_TRANSIENT);
+    } else {
+        sqlite3_bind_null(stmt, 9);
+    }
+
+    if (sqlite3_step(stmt) != SQLITE_DONE) {
+        last_error = Error("DB", 501, sqlite3_errmsg(handle));
+        sqlite3_finalize(stmt);
+        return false;
+    }
+    sqlite3_finalize(stmt);
+
+    message.id = sqlite3_last_insert_rowid(handle);
     last_error = Error("DB", 0, "Message inserted successfully");
     return true;
 }
 
 bool DatabaseManager::updateMessage(const Message &message) {
+    if (!db.isOpen()) {
+        last_error = Error("DB", 504, "Database not open");
+        return false;
+    }
+
+    sqlite3* handle = db.getRawHandle();
+    const char* sql =
+        "UPDATE messages SET bus_id = ?, transmitter_id = ?, can_id = ?, is_extended = ?, "
+        "is_fd = ?, dlc = ?, name = ?, cycle_time_ms = ?, comment = ? WHERE id = ?;";
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(handle, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        last_error = Error("DB", 501, sqlite3_errmsg(handle));
+        return false;
+    }
+
+    sqlite3_bind_int64(stmt, 1, message.bus_id);
+    if (message.transmitter_id.has_value() && *message.transmitter_id >= 0) {
+        sqlite3_bind_int64(stmt, 2, *message.transmitter_id);
+    } else {
+        sqlite3_bind_null(stmt, 2);
+    }
+    sqlite3_bind_int64(stmt, 3, static_cast<int64_t>(message.can_id));
+    sqlite3_bind_int(stmt, 4, message.is_extended ? 1 : 0);
+    sqlite3_bind_int(stmt, 5, message.is_fd ? 1 : 0);
+    sqlite3_bind_int(stmt, 6, static_cast<int>(message.dlc));
+    sqlite3_bind_text(stmt, 7, message.name.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int(stmt, 8, static_cast<int>(message.cycle_time_ms));
+    if (!message.comment.empty()) {
+        sqlite3_bind_text(stmt, 9, message.comment.c_str(), -1, SQLITE_TRANSIENT);
+    } else {
+        sqlite3_bind_null(stmt, 9);
+    }
+    sqlite3_bind_int64(stmt, 10, message.id);
+
+    if (sqlite3_step(stmt) != SQLITE_DONE) {
+        last_error = Error("DB", 501, sqlite3_errmsg(handle));
+        sqlite3_finalize(stmt);
+        return false;
+    }
+    sqlite3_finalize(stmt);
+
     last_error = Error("DB", 0, "Message updated successfully");
     return true;
 }

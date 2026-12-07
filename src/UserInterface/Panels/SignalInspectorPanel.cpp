@@ -102,24 +102,25 @@ void SignalInspectorPanel::resolveEffectiveDataType(Signal& sig) const {
     }
 }
 
-void SignalInspectorPanel::render(DatabaseManager& db, bool* p_open) {
+bool SignalInspectorPanel::render(DatabaseManager& db, bool* p_open) {
+    bool db_modified = false;
     ImGui::SetNextWindowSize(ImVec2(880, 660), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Signal Editor", p_open)) {
         ImGui::End();
-        return;
+        return false;
     }
 
     if (!db.isOpen()) {
         ImGui::TextDisabled("Open a database file to inspect and edit signals.");
         ImGui::End();
-        return;
+        return false;
     }
 
     std::vector<MessageInfo> messages = db.getMessages();
     if (messages.empty()) {
         ImGui::TextDisabled("No messages found in the current database.");
         ImGui::End();
-        return;
+        return false;
     }
 
     // Ensure selected_message_id points to a valid message in the database
@@ -165,7 +166,7 @@ void SignalInspectorPanel::render(DatabaseManager& db, bool* p_open) {
     if (!msg_opt) {
         ImGui::TextDisabled("Selected message no longer exists.");
         ImGui::End();
-        return;
+        return false;
     }
 
     const MessageInfo& msg = *msg_opt;
@@ -192,7 +193,9 @@ void SignalInspectorPanel::render(DatabaseManager& db, bool* p_open) {
         selected_signal_id = signals.empty() ? -1 : signals.front().id;
     }
 
-    renderBitGrid(db, msg, signals);
+    if (renderBitGrid(db, msg, signals)) {
+        db_modified = true;
+    }
     ImGui::Separator();
 
     // Refresh signals in case BitGrid inserted or modified a signal
@@ -213,6 +216,7 @@ void SignalInspectorPanel::render(DatabaseManager& db, bool* p_open) {
         if (db.insertSignal(ns)) {
             selected_signal_id = ns.id;
             last_db_error.clear();
+            db_modified = true;
             signals = db.getSignalsForMessage(msg.id);
             for (auto& s : signals) resolveEffectiveDataType(s);
         } else {
@@ -226,6 +230,7 @@ void SignalInspectorPanel::render(DatabaseManager& db, bool* p_open) {
             float_type_overrides.erase(selected_signal_id);
             selected_signal_id = -1;
             last_db_error.clear();
+            db_modified = true;
             signals = db.getSignalsForMessage(msg.id);
             for (auto& s : signals) resolveEffectiveDataType(s);
         } else {
@@ -258,16 +263,20 @@ void SignalInspectorPanel::render(DatabaseManager& db, bool* p_open) {
 
     const Signal* sig = findSignalInList(signals, selected_signal_id);
     if (sig) {
-        renderSignalDetails(db, msg, *sig);
+        if (renderSignalDetails(db, msg, *sig)) {
+            db_modified = true;
+        }
     } else {
         ImGui::TextDisabled("Select a signal to configure its C datatype and properties.");
     }
 
     ImGui::Columns(1);
     ImGui::End();
+    return db_modified;
 }
 
-void SignalInspectorPanel::renderBitGrid(DatabaseManager& db, const MessageInfo& message, const std::vector<Signal>& signals) {
+bool SignalInspectorPanel::renderBitGrid(DatabaseManager& db, const MessageInfo& message, const std::vector<Signal>& signals) {
+    bool db_modified = false;
     uint8_t payload_bytes = message.getPayloadBytes();
     if (payload_bytes == 0) payload_bytes = 8;
     if (payload_bytes > 64) payload_bytes = 64;
@@ -379,6 +388,7 @@ void SignalInspectorPanel::renderBitGrid(DatabaseManager& db, const MessageInfo&
                             new_s.start_bit = bit_idx;
                             if (db.updateSignal(new_s)) {
                                 last_db_error.clear();
+                                db_modified = true;
                             } else {
                                 last_db_error = db.getLastError().getMessage();
                             }
@@ -394,6 +404,7 @@ void SignalInspectorPanel::renderBitGrid(DatabaseManager& db, const MessageInfo&
                             if (db.insertSignal(ns)) {
                                 selected_signal_id = ns.id;
                                 last_db_error.clear();
+                                db_modified = true;
                             } else {
                                 last_db_error = db.getLastError().getMessage();
                             }
@@ -420,9 +431,11 @@ void SignalInspectorPanel::renderBitGrid(DatabaseManager& db, const MessageInfo&
 
     ImGui::SetCursorScreenPos(ImVec2(start_pos.x, curr_y + 8.0f));
     ImGui::Dummy(ImVec2(header_col_w + 8 * (cell_w + 2.0f), 4.0f));
+    return db_modified;
 }
 
-void SignalInspectorPanel::renderSignalDetails(DatabaseManager& db, const MessageInfo& message, const Signal& signal) {
+bool SignalInspectorPanel::renderSignalDetails(DatabaseManager& db, const MessageInfo& message, const Signal& signal) {
+    bool db_modified = false;
     ImGui::TextColored(ImVec4(0.3f, 0.9f, 0.5f, 1.0f), "Properties: %s", signal.name.c_str());
     ImGui::Separator();
 
@@ -582,8 +595,10 @@ void SignalInspectorPanel::renderSignalDetails(DatabaseManager& db, const Messag
     if (changed) {
         if (db.updateSignal(modified)) {
             last_db_error.clear();
+            db_modified = true;
         } else {
             last_db_error = db.getLastError().getMessage();
         }
     }
+    return db_modified;
 }

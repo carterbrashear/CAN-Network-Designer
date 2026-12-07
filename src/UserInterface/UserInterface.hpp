@@ -10,6 +10,7 @@
 #include "../Error/Error.hpp"
 #include "../Project/DBCExporter.hpp"
 #include "Panels/SignalInspectorPanel.hpp"
+#include "Panels/NetworkEditorPanel.hpp"
 
 namespace fs = std::filesystem;
 
@@ -32,8 +33,11 @@ class UserInterface {
 
     SignalInspectorPanel signal_inspector_panel;
     bool show_signal_editor = true;
+    NetworkEditorPanel network_editor_panel;
+    bool show_network_editor = true;
 
     void renderDatabaseInspector();
+    void refreshCache();
 
     enum class dragMode { none, move, resize };
 

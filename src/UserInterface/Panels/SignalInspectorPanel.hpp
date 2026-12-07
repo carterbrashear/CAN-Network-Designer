@@ -17,10 +17,11 @@ private:
     std::map<int64_t, SignalDataType> float_type_overrides;
 
     void resolveEffectiveDataType(Signal& sig) const;
-    void renderBitGrid(DatabaseManager& db, const MessageInfo& message, const std::vector<Signal>& signals);
-    void renderSignalDetails(DatabaseManager& db, const MessageInfo& message, const Signal& signal);
+    bool renderBitGrid(DatabaseManager& db, const MessageInfo& message, const std::vector<Signal>& signals);
+    bool renderSignalDetails(DatabaseManager& db, const MessageInfo& message, const Signal& signal);
 
 public:
-    void render(DatabaseManager& db, bool* p_open = nullptr);
+    // Returns true if the database was modified during this frame.
+    bool render(DatabaseManager& db, bool* p_open = nullptr);
     void resetSelection();
 };

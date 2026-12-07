@@ -163,6 +163,7 @@ void UserInterface::homePanel() {
         }
         if (ImGui::BeginMenu("Window")){
             ImGui::MenuItem("Signal Editor", nullptr, &show_signal_editor);
+            ImGui::MenuItem("Network Editor", nullptr, &show_network_editor);
             ImGui::EndMenu();
         }
         ImGui::EndMainMenuBar();
@@ -676,8 +677,23 @@ void UserInterface::homePanel() {
         //renderDatabaseInspector();
     }
     if (show_signal_editor) {
-        signal_inspector_panel.render(db_manager, &show_signal_editor);
+        if (signal_inspector_panel.render(db_manager, &show_signal_editor)) {
+            refreshCache();
+        }
     }
+    if (show_network_editor) {
+        if (network_editor_panel.render(db_manager, &show_network_editor)) {
+            refreshCache();
+        }
+    }
+}
+
+void UserInterface::refreshCache() {
+    if (!db_manager.isOpen()) return;
+    cached_devices = db_manager.getDevices();
+    cached_buses = db_manager.getBuses();
+    cached_messages = db_manager.getMessages();
+    cached_signals = db_manager.getSignals();
 }
 
 void UserInterface::renderDatabaseInspector() {
