@@ -276,19 +276,19 @@ void UserInterface::homePanel() {
                         canvDrawList->AddLine(centroid, pos, IM_COL32(173, 216, 230, 255), 2.0f);
                     }
                 ImGui::PushID(bus.id);
-                // Draw the bus node at the centroid position
-                ImVec2 busNodeMin(centroid.x - devNodeSize / 2.0f, centroid.y - devNodeSize / 2.0f);
-                ImVec2 busNodeMax(centroid.x + devNodeSize / 2.0f, centroid.y + devNodeSize / 2.0f);
-                ImGui::SetCursorScreenPos(busNodeMin);
-                ImGui::InvisibleButton("bus_node", ImVec2(busNodeMax.x - busNodeMin.x, busNodeMax.y - busNodeMin.y));
-                canvDrawList->AddRectFilled(busNodeMin, busNodeMax, IM_COL32(173, 216, 230, 255), 6.0f);
-                canvDrawList->AddRect(busNodeMin, busNodeMax, IM_COL32(0, 191, 255, 255), 6.0f, 0, 1.5f);
-                
-                // Display bus name
-                ImGui::SetCursorScreenPos(ImVec2(busNodeMin.x + devPadding, busNodeMin.y + devPadding));
-                ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + textWidth);
-                ImGui::TextUnformatted(bus.name.c_str());
-                ImGui::PopTextWrapPos();
+                    // Draw the bus node at the centroid position
+                    ImVec2 busNodeMin(centroid.x - devNodeSize / 2.0f, centroid.y - devNodeSize / 2.0f);
+                    ImVec2 busNodeMax(centroid.x + devNodeSize / 2.0f, centroid.y + devNodeSize / 2.0f);
+                    ImGui::SetCursorScreenPos(busNodeMin);
+                    ImGui::InvisibleButton("bus_node", ImVec2(busNodeMax.x - busNodeMin.x, busNodeMax.y - busNodeMin.y));
+                    canvDrawList->AddRectFilled(busNodeMin, busNodeMax, IM_COL32(173, 216, 230, 255), 6.0f);
+                    canvDrawList->AddRect(busNodeMin, busNodeMax, IM_COL32(0, 191, 255, 255), 6.0f, 0, 1.5f);
+                    
+                    // Display bus name
+                    ImGui::SetCursorScreenPos(ImVec2(busNodeMin.x + devPadding, busNodeMin.y + devPadding));
+                    ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + textWidth);
+                    ImGui::TextUnformatted(bus.name.c_str());
+                    ImGui::PopTextWrapPos();
 
                 ImGui::PopID();
             }
@@ -394,9 +394,15 @@ void UserInterface::homePanel() {
                     cached_devices[i].pos_y += delta.y;
                 }
                 if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)&& activeDevNodeID != -1) {
-                    std::cout<<activeDevNodeID<<std::endl;
                     drag_mode = dragMode::none;
-                    db_manager.updateDevice(cached_devices[activeDevNodeID-1]);
+                    //temp fix for id autoincrement in db
+                    if(activeDevNodeID> cached_devices.size()){
+                        db_manager.updateDevice(cached_devices[cached_devices.size()-1]);
+                    }
+                    else{
+                        db_manager.updateDevice(cached_devices[activeDevNodeID-1]);
+                    }
+
                     activeDevNodeID = -1;
                 }
 
@@ -484,12 +490,6 @@ void UserInterface::homePanel() {
                 }
                 ImGui::EndMenu();
             }
-            if (ImGui::BeginMenu("Signals")) {
-                ImGui::EndMenu();
-            }
-            if (ImGui::BeginMenu("Messages")) {
-                ImGui::EndMenu();
-            }
             if (ImGui::BeginMenu("Busses")) {
                 if (ImGui::MenuItem("Add Bus")) {
                     Bus newBus;
@@ -546,11 +546,11 @@ void UserInterface::homePanel() {
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
 
-    ImGui::Begin("Program Workspace");
-    ImVec2 dockedWindowSize = ImGui::GetContentRegionAvail();
+    //ImGui::Begin("Program Workspace");
+    //ImVec2 dockedWindowSize = ImGui::GetContentRegionAvail();
 
-    ImGui::SetNextWindowSize(ImVec2(1050, 200), ImGuiCond_FirstUseEver);
-    ImGui::SetCursorPos(ImVec2(dockedWindowSize.x / 6, dockedWindowSize.y / 4));
+    //ImGui::SetNextWindowSize(ImVec2(1050, 200), ImGuiCond_FirstUseEver);
+    //ImGui::SetCursorPos(ImVec2(dockedWindowSize.x / 6, dockedWindowSize.y / 4));
 
     if (loadButtonPressed) {
         ImGui::BeginDisabled(fileOpened);
@@ -564,24 +564,24 @@ void UserInterface::homePanel() {
         ImGui::EndDisabled();
     }
 
-    if (fileOpened) {
-        ImGui::SameLine();
-        if (ImGui::Button("Close Database")) {
-            db_manager.closeDatabase();
-            fileOpened = false;
-            selectedDBPath = nullopt;
-            loaded_db_path.clear();
-            cached_devices.clear();
-            cached_buses.clear();
-            cached_messages.clear();
-            cached_signals.clear();
-            selected_device_idx = 0;
-            signal_inspector_panel.resetSelection();
-            validFile = false;
-        }
-    }
+    //if (fileOpened) {
+    //    //ImGui::SameLine();
+    //    if (ImGui::Button("Close Database")) {
+    //        db_manager.closeDatabase();
+    //        fileOpened = false;
+    //        selectedDBPath = nullopt;
+    //        loaded_db_path.clear();
+    //        cached_devices.clear();
+    //        cached_buses.clear();
+    //        cached_messages.clear();
+    //        cached_signals.clear();
+    //        selected_device_idx = 0;
+    //        signal_inspector_panel.resetSelection();
+    //        validFile = false;
+    //    }
+    //}
 
-    ImGui::SetCursorPos(ImVec2(dockedWindowSize.x / 6 + 50.0f, (dockedWindowSize.y / 4) + 40.0f));
+    //ImGui::SetCursorPos(ImVec2(dockedWindowSize.x / 6 + 50.0f, (dockedWindowSize.y / 4) + 40.0f));
     if (validFile) {
         if (selectedDBPath->string() != loaded_db_path) {
             NetworkProject dummy_project;
@@ -604,26 +604,26 @@ void UserInterface::homePanel() {
         }
 
         if (fileOpened) {
-            ImGui::Text("Selected Database:");
-            ImGui::TextWrapped("%s", selectedDBPath->filename().string().c_str());
+            //ImGui::Text("Selected Database:");
+            //ImGui::TextWrapped("%s", selectedDBPath->filename().string().c_str());
 
             if (!cached_devices.empty()) {
                 if (selected_device_idx < 0 || selected_device_idx >= static_cast<int>(cached_devices.size())) {
                     selected_device_idx = 0;
                 }
 
-                if (cached_devices.size() > 1) {
-                    ImGui::SetCursorPos(ImVec2(dockedWindowSize.x / 6, dockedWindowSize.y / 2 - 40.0f));
-                    if (ImGui::Button("< Prev") && selected_device_idx > 0) {
-                        selected_device_idx--;
-                    }
-                    ImGui::SameLine();
-                    ImGui::Text("Device %d of %zu", selected_device_idx + 1, cached_devices.size());
-                    ImGui::SameLine();
-                    if (ImGui::Button("Next >") && selected_device_idx + 1 < static_cast<int>(cached_devices.size())) {
-                        selected_device_idx++;
-                    }
-                }
+                //if (cached_devices.size() > 1) {
+                //    ImGui::SetCursorPos(ImVec2(dockedWindowSize.x / 6, dockedWindowSize.y / 2 - 40.0f));
+                //    if (ImGui::Button("< Prev") && selected_device_idx > 0) {
+                //        selected_device_idx--;
+                //    }
+                //    ImGui::SameLine();
+                //    ImGui::Text("Device %d of %zu", selected_device_idx + 1, cached_devices.size());
+                //    ImGui::SameLine();
+                //    if (ImGui::Button("Next >") && selected_device_idx + 1 < static_cast<int>(cached_devices.size())) {
+                //        selected_device_idx++;
+                //    }
+                //}
 
                 const auto& current_dev = cached_devices[selected_device_idx];
 
@@ -638,42 +638,42 @@ void UserInterface::homePanel() {
                     }
                 }
 
-                for (int i = 0; i < 5; i++) {
-                    ImGui::SetCursorPos(ImVec2(dockedWindowSize.x / 6, dockedWindowSize.y / 2 + (i * 40)));
-                    switch (i) {
-                    case 0:
-                        ImGui::Text("Device ID: %lld", static_cast<long long>(current_dev.id));
-                        break;
-                    case 1:
-                        ImGui::Text("Device Name: %s", current_dev.name.c_str());
-                        break;
-                    case 2:
-                        ImGui::Text("Position: (%.1f, %.1f)", current_dev.pos_x, current_dev.pos_y);
-                        break;
-                    case 3:
-                        ImGui::Text("Comment: %s", current_dev.comment.empty() ? "(none)" : current_dev.comment.c_str());
-                        break;
-                    case 4:
-                        ImGui::Text("Connected Bus IDs: %s", bus_ids_str.c_str());
-                        break;
-                    }
-                }
+                //for (int i = 0; i < 5; i++) {
+                //    ImGui::SetCursorPos(ImVec2(dockedWindowSize.x / 6, dockedWindowSize.y / 2 + (i * 40)));
+                //    switch (i) {
+                //    case 0:
+                //        ImGui::Text("Device ID: %lld", static_cast<long long>(current_dev.id));
+                //        break;
+                //    case 1:
+                //        ImGui::Text("Device Name: %s", current_dev.name.c_str());
+                //        break;
+                //    case 2:
+                //        ImGui::Text("Position: (%.1f, %.1f)", current_dev.pos_x, current_dev.pos_y);
+                //        break;
+                //    case 3:
+                //        ImGui::Text("Comment: %s", current_dev.comment.empty() ? "(none)" : current_dev.comment.c_str());
+                //        break;
+                //    case 4:
+                //        ImGui::Text("Connected Bus IDs: %s", bus_ids_str.c_str());
+                //        break;
+                //    }
+                //}
             }
-            else {
-                ImGui::SetCursorPos(ImVec2(dockedWindowSize.x / 6, dockedWindowSize.y / 2));
-                ImGui::Text("No devices found in this database.");
-            }
+            //else {
+            //    ImGui::SetCursorPos(ImVec2(dockedWindowSize.x / 6, dockedWindowSize.y / 2));
+            //    ImGui::Text("No devices found in this database.");
+            //}
         }
     }
-    else {
-        ImGui::Text("No database file selected.");
-    }
+    //else {
+    //    ImGui::Text("No database file selected.");
+    //}
 
     DrawErrorPopup(current_error.getCodeID(), current_error.getMessage());
-    ImGui::End();
+    //ImGui::End();
 
     if (fileOpened) {
-        renderDatabaseInspector();
+        //renderDatabaseInspector();
     }
     if (show_signal_editor) {
         signal_inspector_panel.render(db_manager, &show_signal_editor);
