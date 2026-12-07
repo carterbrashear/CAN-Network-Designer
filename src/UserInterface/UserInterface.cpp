@@ -491,10 +491,15 @@ void UserInterface::homePanel() {
                         newBus.id = cached_buses.size() + 1;
                     }
                     //new name upon creation
-                    newBus.name = "New Bus";
+                    newBus.name = "New Bus" + to_string(newBus.id);
                     newBus.nominal_bit_rate = 500000;
-                    cached_buses.push_back(newBus);
-                    db_manager.insertBus(newBus);
+                    if (db_manager.insertBus(newBus)) {
+                        cached_buses.push_back(newBus);
+                    }
+                    else {
+                        current_error = db_manager.getLastError();
+                        ImGui::OpenPopup(current_error.getCodeID().c_str());
+                    }
                 }
                 if (ImGui::BeginMenu("Remove Bus", !cached_buses.empty())) {
                     int selected_bus_idx = -1;
@@ -507,8 +512,14 @@ void UserInterface::homePanel() {
                         ImGui::PopID();
                     }
                     if (selected_bus_idx != -1) {
-                        db_manager.deleteBus(cached_buses[selected_bus_idx].id);
-                        cached_buses.erase(cached_buses.begin() + selected_bus_idx);
+                        if (db_manager.deleteBus(cached_buses[selected_bus_idx].id)) {
+                            cached_buses.erase(cached_buses.begin() + selected_bus_idx);
+                        }
+                        else {
+                            current_error = db_manager.getLastError();
+                            ImGui::OpenPopup(current_error.getCodeID().c_str());
+                        }
+
                     }
 
                     if (selected_bus_idx >= static_cast<int>(cached_buses.size())) {
