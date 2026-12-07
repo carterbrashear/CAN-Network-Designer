@@ -1,5 +1,6 @@
 #include "UserInterface.hpp"
 
+#include <iostream>
 #include <algorithm>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -17,6 +18,7 @@ void UserInterface::init() const {
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
 
     io.Fonts->AddFontFromMemoryCompressedTTF(
         JetBrainsMono_compressed_data,
@@ -221,7 +223,6 @@ void UserInterface::homePanel() {
     ImGuiWindowFlags_NoCollapse);
 
     ImGui::SetNextWindowPos(ImVec2( mainWinSize->WorkPos.x+(mainWinSize->WorkSize.x/2), mainWinSize->WorkPos.y+(mainWinSize->WorkSize.y/8)),ImGuiCond_FirstUseEver);
-
     ImGui::SetNextWindowSize(ImVec2(mainWinSize->WorkSize.x, (mainWinSize->WorkSize.y)), ImGuiCond_FirstUseEver);
     if (ImGui::Begin("Canvas editor", nullptr, canvasWindowFlags)) {
         ImDrawList* canvDrawList = ImGui::GetWindowDrawList();
@@ -378,17 +379,25 @@ void UserInterface::homePanel() {
                     }
                     ImGui::EndPopup();
                 }
+                //pans canvas when middle mouse button is dragged. no update to db
+                if(ImGui::IsMouseDragging(ImGuiMouseButton_Middle)){
+                    ImVec2 delta= ImGui::GetIO().MouseDelta;
+                    cached_devices[i].pos_x +=delta.x;
+                    cached_devices[i].pos_y +=delta.y;
 
-                if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left) && drag_mode != dragMode::resize) {
-                    activeDevNodeID = cached_devices[i].id;
+                }
+                if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+                    activeDevNodeID = int(cached_devices[i].id);
                     drag_mode = dragMode::move;
                     ImVec2 delta = ImGui::GetIO().MouseDelta;
                     cached_devices[i].pos_x += delta.x;
                     cached_devices[i].pos_y += delta.y;
                 }
-                if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-                    activeDevNodeID = -1;
+                if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)&& activeDevNodeID != -1) {
+                    std::cout<<activeDevNodeID<<std::endl;
                     drag_mode = dragMode::none;
+                    db_manager.updateDevice(cached_devices[activeDevNodeID-1]);
+                    activeDevNodeID = -1;
                 }
 
                 bool isSelected = (activeDevNodeID == cached_devices[i].id);
