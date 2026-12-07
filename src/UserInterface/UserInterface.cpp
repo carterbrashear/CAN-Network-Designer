@@ -433,14 +433,19 @@ void UserInterface::homePanel() {
                         newDevice.id = cached_devices.size() + 1;
                     }
                     //new name upon creation
-                    newDevice.name = "New Device";
+                    newDevice.name = "New Device" + to_string(newDevice.id);
                     newDevice.pos_x = canvWindSize.x / 2.0f;
                     newDevice.pos_y = canvWindSize.y / 2.0f;
                     newDevice.comment = "";
                     //testing color
                     newDevice.hexColor = 0xFF0000;
                     cached_devices.push_back(newDevice);
-                    db_manager.insertDevice(newDevice);
+                    //if device couldn't be added to database roll back. 
+                    if (!db_manager.insertDevice(newDevice)) {
+                        cached_devices.pop_back();
+                        current_error = db_manager.getLastError();
+                        ImGui::OpenPopup(current_error.getCodeID().c_str());
+                    }
                 }
                 if (ImGui::BeginMenu("Remove Device", !cached_devices.empty())) {
                     int selected_device_idx = -1;
@@ -453,8 +458,14 @@ void UserInterface::homePanel() {
                         ImGui::PopID();
                     }
                     if (selected_device_idx != -1) {
-                        db_manager.deleteDevice(cached_devices[selected_device_idx].id);
-                        cached_devices.erase(cached_devices.begin() + selected_device_idx);
+                        if (db_manager.deleteDevice(cached_devices[selected_device_idx].id)) {
+                            cached_devices.erase(cached_devices.begin() + selected_device_idx);
+                        }
+                        else {
+                            current_error = db_manager.getLastError();;
+                            ImGui::OpenPopup(current_error.getCodeID().c_str());
+                        }
+
                     }
 
                     if (selected_device_idx >= static_cast<int>(cached_devices.size())) {
