@@ -14,8 +14,7 @@ CREATE TABLE IF NOT EXISTS devices
     pos_y   REAL    NOT NULL DEFAULT 0.0,
     comment TEXT,
 
-    CONSTRAINT name_not_empty CHECK (length(trim(name)) > 0),
-    UNIQUE (name)
+    CONSTRAINT name_not_empty CHECK (length(trim(name)) > 0)
 );
 
 CREATE TABLE IF NOT EXISTS buses
@@ -29,9 +28,7 @@ CREATE TABLE IF NOT EXISTS buses
     comment          TEXT,
 
     CONSTRAINT name_not_empty CHECK (length(trim(name)) > 0),
-    CONSTRAINT is_fd_valid CHECK (is_fd IN (0, 1)),
-
-    UNIQUE (name)
+    CONSTRAINT is_fd_valid CHECK (is_fd IN (0, 1))
 );
 
 CREATE TABLE IF NOT EXISTS bus_connections
